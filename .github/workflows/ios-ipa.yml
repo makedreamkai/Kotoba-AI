@@ -1,0 +1,41 @@
+name: iOS 安装包
+
+# 只手动触发：GitHub 仓库页 → Actions → iOS 安装包 → Run workflow
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.50.2 # 与本机开发版本一致
+          cache: true
+
+      - run: flutter pub get
+      - run: flutter analyze
+      - run: flutter test
+
+      # 不在云端签名：不需要把任何 Apple 账号或证书交给 GitHub
+      - run: flutter build ios --release --no-codesign
+
+      - name: 打包成未签名 IPA
+        run: |
+          mkdir Payload
+          cp -R build/ios/iphoneos/Runner.app Payload/
+          zip -qry Kotoba-AI-unsigned.ipa Payload
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Kotoba-AI-ipa
+          path: Kotoba-AI-unsigned.ipa
+          retention-days: 7
+          if-no-files-found: error

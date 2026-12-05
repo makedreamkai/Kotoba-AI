@@ -1,3 +1,23 @@
+# 本地方案文档（不上传）
+/docs/方案*.md
+
+# 密钥与本地环境变量（不上传）
+.env
+.env.*
+!.env.example
+*.p8
+*.p12
+*.mobileprovision
+
+# Python 测试脚本的虚拟环境和缓存、测试录音
+.venv/
+__pycache__/
+*.wav
+
+# IDE 工程配置（使用 VS Code 开发）
+.idea/
+*.iml
+
 # Miscellaneous
 *.class
 *.lock
@@ -121,3 +141,5 @@ app.*.symbols
 !**/ios/**/default.perspectivev3
 !/packages/flutter_tools/test/data/dart_dependencies_test/**/.packages
 !/dev/ci/**/Gemfile.lock
+# App 项目需提交 pubspec.lock 锁定依赖版本
+!pubspec.lock

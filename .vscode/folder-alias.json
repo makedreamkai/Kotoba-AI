@@ -1,0 +1,714 @@
+{
+  "android": {
+    "description": "安卓配置",
+    "tooltip": "安卓平台配置，模拟器运行需要"
+  },
+  "ios": {
+    "description": "苹果配置",
+    "tooltip": "iOS 平台配置，装到 iPhone 时需要"
+  },
+  "lib": {
+    "description": "主要代码",
+    "tooltip": "App 代码，以后基本都改这里"
+  },
+  "test": {
+    "description": "测试",
+    "tooltip": "自动化测试"
+  },
+  "docs": {
+    "description": "方案文档",
+    "tooltip": "本地方案文档"
+  },
+  ".gitignore": {
+    "description": "忽略清单",
+    "tooltip": "不提交到 git 的文件"
+  },
+  ".metadata": {
+    "description": "Flutter记录",
+    "tooltip": "Flutter 自用，不要改"
+  },
+  "analysis_options.yaml": {
+    "description": "代码检查",
+    "tooltip": "代码检查规则"
+  },
+  "pubspec.yaml": {
+    "description": "项目依赖",
+    "tooltip": "项目配置和依赖清单"
+  },
+  "pubspec.lock": {
+    "description": "版本锁定",
+    "tooltip": "自动生成"
+  },
+  ".vscode": {
+    "description": "编辑器配置",
+    "tooltip": "编辑器配置"
+  },
+  ".vscode/folder-alias.json": {
+    "description": "文件备注",
+    "tooltip": "Folder Alias 插件的备注配置"
+  },
+  "README.md": {
+    "description": "项目说明",
+    "tooltip": "项目说明"
+  },
+  "LICENSE": {
+    "description": "开源协议",
+    "tooltip": "开源协议"
+  },
+  "docs/方案-自用版.md": {
+    "description": "当前总方案",
+    "tooltip": "当前总方案"
+  },
+  "docs/方案-W1.md": {
+    "description": "第一周步骤",
+    "tooltip": "第一周步骤"
+  },
+  "docs/方案.md": {
+    "description": "旧上架版",
+    "tooltip": "已作废，仅供参考"
+  },
+  "lib/main.dart": {
+    "description": "程序入口",
+    "tooltip": "程序入口"
+  },
+  "test/widget_test.dart": {
+    "description": "界面测试",
+    "tooltip": "界面测试"
+  },
+  "android/.gitignore": {
+    "description": "忽略清单",
+    "tooltip": "忽略清单"
+  },
+  "android/app": {
+    "description": "应用模块",
+    "tooltip": "应用模块"
+  },
+  "android/app/build.gradle.kts": {
+    "description": "应用构建配置",
+    "tooltip": "应用构建配置"
+  },
+  "android/app/src": {
+    "description": "源码目录",
+    "tooltip": "源码目录"
+  },
+  "android/app/src/main": {
+    "description": "主配置",
+    "tooltip": "主配置"
+  },
+  "android/app/src/debug": {
+    "description": "调试版配置",
+    "tooltip": "调试版配置"
+  },
+  "android/app/src/profile": {
+    "description": "性能版配置",
+    "tooltip": "性能版配置"
+  },
+  "android/app/src/main/AndroidManifest.xml": {
+    "description": "应用清单与权限",
+    "tooltip": "应用清单与权限"
+  },
+  "android/app/src/debug/AndroidManifest.xml": {
+    "description": "调试版清单",
+    "tooltip": "调试版清单"
+  },
+  "android/app/src/profile/AndroidManifest.xml": {
+    "description": "性能版清单",
+    "tooltip": "性能版清单"
+  },
+  "android/app/src/main/kotlin": {
+    "description": "原生代码",
+    "tooltip": "原生代码"
+  },
+  "android/app/src/main/kotlin/com/makedreamkai/kotoba_ai/MainActivity.kt": {
+    "description": "悬浮窗原生代码",
+    "tooltip": "悬浮窗原生代码"
+  },
+  "android/app/src/main/res": {
+    "description": "资源文件",
+    "tooltip": "资源文件"
+  },
+  "android/app/src/main/res/drawable": {
+    "description": "启动背景",
+    "tooltip": "启动背景"
+  },
+  "android/app/src/main/res/drawable-v21": {
+    "description": "启动背景(新版)",
+    "tooltip": "启动背景(新版)"
+  },
+  "android/app/src/main/res/drawable/launch_background.xml": {
+    "description": "启动背景样式",
+    "tooltip": "启动背景样式"
+  },
+  "android/app/src/main/res/drawable-v21/launch_background.xml": {
+    "description": "启动背景样式",
+    "tooltip": "启动背景样式"
+  },
+  "android/app/src/main/res/values": {
+    "description": "主题样式",
+    "tooltip": "主题样式"
+  },
+  "android/app/src/main/res/values-night": {
+    "description": "深色主题",
+    "tooltip": "深色主题"
+  },
+  "android/app/src/main/res/values/styles.xml": {
+    "description": "浅色样式",
+    "tooltip": "浅色样式"
+  },
+  "android/app/src/main/res/values-night/styles.xml": {
+    "description": "深色样式",
+    "tooltip": "深色样式"
+  },
+  "android/build.gradle.kts": {
+    "description": "全局构建配置",
+    "tooltip": "全局构建配置"
+  },
+  "android/settings.gradle.kts": {
+    "description": "模块与插件设置",
+    "tooltip": "模块与插件设置"
+  },
+  "android/gradle.properties": {
+    "description": "构建参数",
+    "tooltip": "构建参数"
+  },
+  "android/gradle": {
+    "description": "构建工具",
+    "tooltip": "构建工具"
+  },
+  "android/gradle/wrapper/gradle-wrapper.properties": {
+    "description": "构建工具版本",
+    "tooltip": "构建工具版本"
+  },
+  "android/app/src/main/res/mipmap-mdpi": {
+    "description": "图标 mdpi",
+    "tooltip": "图标 mdpi"
+  },
+  "android/app/src/main/res/mipmap-mdpi/ic_launcher.png": {
+    "description": "应用图标",
+    "tooltip": "应用图标"
+  },
+  "android/app/src/main/res/mipmap-hdpi": {
+    "description": "图标 hdpi",
+    "tooltip": "图标 hdpi"
+  },
+  "android/app/src/main/res/mipmap-hdpi/ic_launcher.png": {
+    "description": "应用图标",
+    "tooltip": "应用图标"
+  },
+  "android/app/src/main/res/mipmap-xhdpi": {
+    "description": "图标 xhdpi",
+    "tooltip": "图标 xhdpi"
+  },
+  "android/app/src/main/res/mipmap-xhdpi/ic_launcher.png": {
+    "description": "应用图标",
+    "tooltip": "应用图标"
+  },
+  "android/app/src/main/res/mipmap-xxhdpi": {
+    "description": "图标 xxhdpi",
+    "tooltip": "图标 xxhdpi"
+  },
+  "android/app/src/main/res/mipmap-xxhdpi/ic_launcher.png": {
+    "description": "应用图标",
+    "tooltip": "应用图标"
+  },
+  "android/app/src/main/res/mipmap-xxxhdpi": {
+    "description": "图标 xxxhdpi",
+    "tooltip": "图标 xxxhdpi"
+  },
+  "android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png": {
+    "description": "应用图标",
+    "tooltip": "应用图标"
+  },
+  "ios/.gitignore": {
+    "description": "忽略清单",
+    "tooltip": "忽略清单"
+  },
+  "ios/Flutter": {
+    "description": "Flutter配置",
+    "tooltip": "Flutter配置"
+  },
+  "ios/Flutter/AppFrameworkInfo.plist": {
+    "description": "框架信息",
+    "tooltip": "框架信息"
+  },
+  "ios/Flutter/Debug.xcconfig": {
+    "description": "调试版设置",
+    "tooltip": "调试版设置"
+  },
+  "ios/Flutter/Release.xcconfig": {
+    "description": "正式版设置",
+    "tooltip": "正式版设置"
+  },
+  "ios/Runner": {
+    "description": "应用主体",
+    "tooltip": "应用主体"
+  },
+  "ios/Runner/Info.plist": {
+    "description": "应用信息与权限",
+    "tooltip": "应用信息与权限"
+  },
+  "ios/Runner/AppDelegate.swift": {
+    "description": "应用启动代码",
+    "tooltip": "应用启动代码"
+  },
+  "ios/Runner/SceneDelegate.swift": {
+    "description": "窗口场景代码",
+    "tooltip": "窗口场景代码"
+  },
+  "ios/Runner/Runner-Bridging-Header.h": {
+    "description": "语言桥接头",
+    "tooltip": "语言桥接头"
+  },
+  "ios/Runner/Base.lproj": {
+    "description": "启动与主界面",
+    "tooltip": "启动与主界面"
+  },
+  "ios/Runner/Base.lproj/LaunchScreen.storyboard": {
+    "description": "启动画面",
+    "tooltip": "启动画面"
+  },
+  "ios/Runner/Base.lproj/Main.storyboard": {
+    "description": "主界面容器",
+    "tooltip": "主界面容器"
+  },
+  "ios/Runner/Assets.xcassets": {
+    "description": "图片资源",
+    "tooltip": "图片资源"
+  },
+  "ios/Runner/Assets.xcassets/AppIcon.appiconset": {
+    "description": "应用图标",
+    "tooltip": "应用图标"
+  },
+  "ios/Runner/Assets.xcassets/AppIcon.appiconset/Contents.json": {
+    "description": "图标清单",
+    "tooltip": "图标清单"
+  },
+  "ios/Runner/Assets.xcassets/LaunchImage.imageset": {
+    "description": "启动图片",
+    "tooltip": "启动图片"
+  },
+  "ios/Runner/Assets.xcassets/LaunchImage.imageset/Contents.json": {
+    "description": "启动图清单",
+    "tooltip": "启动图清单"
+  },
+  "ios/Runner/Assets.xcassets/LaunchImage.imageset/README.md": {
+    "description": "启动图说明",
+    "tooltip": "启动图说明"
+  },
+  "ios/Runner.xcodeproj": {
+    "description": "Xcode工程",
+    "tooltip": "Xcode工程"
+  },
+  "ios/Runner.xcodeproj/project.pbxproj": {
+    "description": "工程主配置",
+    "tooltip": "工程主配置"
+  },
+  "ios/Runner.xcodeproj/project.xcworkspace": {
+    "description": "内部工作区",
+    "tooltip": "内部工作区"
+  },
+  "ios/Runner.xcodeproj/xcshareddata": {
+    "description": "共享设置",
+    "tooltip": "共享设置"
+  },
+  "ios/Runner.xcodeproj/xcshareddata/xcschemes/Runner.xcscheme": {
+    "description": "构建方案",
+    "tooltip": "构建方案"
+  },
+  "ios/Runner.xcworkspace": {
+    "description": "Xcode工作区",
+    "tooltip": "Xcode工作区"
+  },
+  "ios/Runner.xcworkspace/xcshareddata": {
+    "description": "共享设置",
+    "tooltip": "共享设置"
+  },
+  "ios/RunnerTests": {
+    "description": "苹果端测试",
+    "tooltip": "苹果端测试"
+  },
+  "ios/RunnerTests/RunnerTests.swift": {
+    "description": "测试代码",
+    "tooltip": "测试代码"
+  },
+  "ios/Runner.xcworkspace/contents.xcworkspacedata": {
+    "description": "工作区内容",
+    "tooltip": "工作区内容"
+  },
+  "ios/Runner.xcworkspace/xcshareddata/IDEWorkspaceChecks.plist": {
+    "description": "工作区检查项",
+    "tooltip": "工作区检查项"
+  },
+  "ios/Runner.xcworkspace/xcshareddata/WorkspaceSettings.xcsettings": {
+    "description": "工作区设置",
+    "tooltip": "工作区设置"
+  },
+  "ios/Runner.xcodeproj/project.xcworkspace/contents.xcworkspacedata": {
+    "description": "工作区内容",
+    "tooltip": "工作区内容"
+  },
+  "ios/Runner.xcodeproj/project.xcworkspace/xcshareddata/IDEWorkspaceChecks.plist": {
+    "description": "工作区检查项",
+    "tooltip": "工作区检查项"
+  },
+  "ios/Runner.xcodeproj/project.xcworkspace/xcshareddata/WorkspaceSettings.xcsettings": {
+    "description": "工作区设置",
+    "tooltip": "工作区设置"
+  },
+  "ios/Runner/Assets.xcassets/AppIcon.appiconset/Icon-App-1024x1024@1x.png": {
+    "description": "图标 1024x1024@1x",
+    "tooltip": "图标 1024x1024@1x"
+  },
+  "ios/Runner/Assets.xcassets/AppIcon.appiconset/Icon-App-20x20@1x.png": {
+    "description": "图标 20x20@1x",
+    "tooltip": "图标 20x20@1x"
+  },
+  "ios/Runner/Assets.xcassets/AppIcon.appiconset/Icon-App-20x20@2x.png": {
+    "description": "图标 20x20@2x",
+    "tooltip": "图标 20x20@2x"
+  },
+  "ios/Runner/Assets.xcassets/AppIcon.appiconset/Icon-App-20x20@3x.png": {
+    "description": "图标 20x20@3x",
+    "tooltip": "图标 20x20@3x"
+  },
+  "ios/Runner/Assets.xcassets/AppIcon.appiconset/Icon-App-29x29@1x.png": {
+    "description": "图标 29x29@1x",
+    "tooltip": "图标 29x29@1x"
+  },
+  "ios/Runner/Assets.xcassets/AppIcon.appiconset/Icon-App-29x29@2x.png": {
+    "description": "图标 29x29@2x",
+    "tooltip": "图标 29x29@2x"
+  },
+  "ios/Runner/Assets.xcassets/AppIcon.appiconset/Icon-App-29x29@3x.png": {
+    "description": "图标 29x29@3x",
+    "tooltip": "图标 29x29@3x"
+  },
+  "ios/Runner/Assets.xcassets/AppIcon.appiconset/Icon-App-40x40@1x.png": {
+    "description": "图标 40x40@1x",
+    "tooltip": "图标 40x40@1x"
+  },
+  "ios/Runner/Assets.xcassets/AppIcon.appiconset/Icon-App-40x40@2x.png": {
+    "description": "图标 40x40@2x",
+    "tooltip": "图标 40x40@2x"
+  },
+  "ios/Runner/Assets.xcassets/AppIcon.appiconset/Icon-App-40x40@3x.png": {
+    "description": "图标 40x40@3x",
+    "tooltip": "图标 40x40@3x"
+  },
+  "ios/Runner/Assets.xcassets/AppIcon.appiconset/Icon-App-60x60@2x.png": {
+    "description": "图标 60x60@2x",
+    "tooltip": "图标 60x60@2x"
+  },
+  "ios/Runner/Assets.xcassets/AppIcon.appiconset/Icon-App-60x60@3x.png": {
+    "description": "图标 60x60@3x",
+    "tooltip": "图标 60x60@3x"
+  },
+  "ios/Runner/Assets.xcassets/AppIcon.appiconset/Icon-App-76x76@1x.png": {
+    "description": "图标 76x76@1x",
+    "tooltip": "图标 76x76@1x"
+  },
+  "ios/Runner/Assets.xcassets/AppIcon.appiconset/Icon-App-76x76@2x.png": {
+    "description": "图标 76x76@2x",
+    "tooltip": "图标 76x76@2x"
+  },
+  "ios/Runner/Assets.xcassets/AppIcon.appiconset/Icon-App-83.5x83.5@2x.png": {
+    "description": "图标 83.5x83.5@2x",
+    "tooltip": "图标 83.5x83.5@2x"
+  },
+  "ios/Runner/Assets.xcassets/LaunchImage.imageset/LaunchImage.png": {
+    "description": "启动图",
+    "tooltip": "启动图"
+  },
+  "ios/Runner/Assets.xcassets/LaunchImage.imageset/LaunchImage@2x.png": {
+    "description": "启动图",
+    "tooltip": "启动图"
+  },
+  "ios/Runner/Assets.xcassets/LaunchImage.imageset/LaunchImage@3x.png": {
+    "description": "启动图",
+    "tooltip": "启动图"
+  },
+  "lib/app.dart": {
+    "description": "应用外壳",
+    "tooltip": "应用外壳"
+  },
+  "lib/features": {
+    "description": "功能模块",
+    "tooltip": "功能模块"
+  },
+  "lib/features/live": {
+    "description": "实时同传",
+    "tooltip": "实时同传"
+  },
+  "lib/features/live/live_page.dart": {
+    "description": "同传主界面",
+    "tooltip": "同传主界面"
+  },
+  ".env": {
+    "description": "密钥文件",
+    "tooltip": "API Key，不提交 git"
+  },
+  ".claude": {
+    "description": "Claude配置",
+    "tooltip": "Claude Code 的项目配置"
+  },
+  ".claude/settings.local.json": {
+    "description": "权限规则",
+    "tooltip": "禁止 Claude 读取 .env"
+  },
+  "tools": {
+    "description": "辅助脚本",
+    "tooltip": "不打进 App 的开发辅助脚本"
+  },
+  "tools/soniox_test": {
+    "description": "识别翻译测试",
+    "tooltip": "Soniox 实时转写翻译测试"
+  },
+  "tools/soniox_test/mic_test.py": {
+    "description": "麦克风测试",
+    "tooltip": "对着麦克风说话，实时显示原文和译文"
+  },
+  "tools/soniox_test/soniox_core.py": {
+    "description": "解析逻辑",
+    "tooltip": "拼句、配置、延迟统计"
+  },
+  "tools/soniox_test/test_soniox_core.py": {
+    "description": "脚本测试",
+    "tooltip": "解析逻辑的单元测试"
+  },
+  "tools/soniox_test/requirements.txt": {
+    "description": "脚本依赖",
+    "tooltip": "Python 依赖清单"
+  },
+  "lib/core": {
+    "description": "公共能力",
+    "tooltip": "公共能力"
+  },
+  "lib/core/theme.dart": {
+    "description": "配色样式",
+    "tooltip": "配色样式"
+  },
+  "lib/core/audio": {
+    "description": "录音",
+    "tooltip": "录音"
+  },
+  "lib/core/audio/mic.dart": {
+    "description": "麦克风录音",
+    "tooltip": "麦克风录音"
+  },
+  "lib/core/soniox": {
+    "description": "识别翻译服务",
+    "tooltip": "识别翻译服务"
+  },
+  "lib/core/soniox/soniox_protocol.dart": {
+    "description": "接口配置",
+    "tooltip": "Soniox 地址、模型、参数"
+  },
+  "lib/core/soniox/soniox_session.dart": {
+    "description": "实时连接",
+    "tooltip": "与 Soniox 的 WebSocket 连接"
+  },
+  "lib/core/soniox/soniox_transcript.dart": {
+    "description": "拼句解析",
+    "tooltip": "把返回结果拼成原文和译文"
+  },
+  "lib/core/settings": {
+    "description": "设置存储",
+    "tooltip": "设置存储"
+  },
+  "lib/core/settings/settings_store.dart": {
+    "description": "设置加密保存",
+    "tooltip": "设置加密保存"
+  },
+  "lib/features/live/live_controller.dart": {
+    "description": "同传控制逻辑",
+    "tooltip": "开始、停止、计时、错误处理"
+  },
+  "lib/features/live/transcript_view.dart": {
+    "description": "原文译文列表",
+    "tooltip": "原文译文列表"
+  },
+  "lib/features/live/waveform.dart": {
+    "description": "声纹和音量条",
+    "tooltip": "声纹和音量条"
+  },
+  "lib/features/live/live_sheets.dart": {
+    "description": "语言/麦克风选择",
+    "tooltip": "语言/麦克风选择"
+  },
+  "lib/features/settings": {
+    "description": "设置功能",
+    "tooltip": "设置功能"
+  },
+  "lib/features/settings/settings_page.dart": {
+    "description": "设置页面",
+    "tooltip": "设置页面"
+  },
+  "test/fakes.dart": {
+    "description": "测试替身",
+    "tooltip": "测试用的假麦克风和假连接"
+  },
+  "test/live_controller_test.dart": {
+    "description": "控制逻辑测试",
+    "tooltip": "控制逻辑测试"
+  },
+  "test/soniox_transcript_test.dart": {
+    "description": "解析测试",
+    "tooltip": "解析测试"
+  },
+  "lib/core/llm": {
+    "description": "大模型接口",
+    "tooltip": "大模型接口"
+  },
+  "lib/core/llm/llm_client.dart": {
+    "description": "调用大模型",
+    "tooltip": "调用大模型"
+  },
+  "lib/core/llm/prompts.dart": {
+    "description": "提示词与导出",
+    "tooltip": "提示词与导出"
+  },
+  "lib/features/minutes": {
+    "description": "会议纪要",
+    "tooltip": "会议纪要"
+  },
+  "lib/features/minutes/minutes_controller.dart": {
+    "description": "纪要生成逻辑",
+    "tooltip": "纪要生成逻辑"
+  },
+  "test/llm_client_test.dart": {
+    "description": "接口调用测试",
+    "tooltip": "接口调用测试"
+  },
+  "test/minutes_test.dart": {
+    "description": "纪要测试",
+    "tooltip": "纪要测试"
+  },
+  "lib/core/export": {
+    "description": "导出功能",
+    "tooltip": "导出功能"
+  },
+  "lib/core/export/share_file.dart": {
+    "description": "系统分享",
+    "tooltip": "系统分享"
+  },
+  "lib/core/export/pdf_export.dart": {
+    "description": "生成PDF",
+    "tooltip": "生成PDF"
+  },
+  "lib/core/export/export_sheet.dart": {
+    "description": "选择导出格式",
+    "tooltip": "选择导出格式"
+  },
+  "assets": {
+    "description": "资源文件",
+    "tooltip": "资源文件"
+  },
+  "assets/fonts": {
+    "description": "PDF字体",
+    "tooltip": "PDF字体"
+  },
+  "assets/fonts/NotoSansSC-Regular.ttf": {
+    "description": "中文字体",
+    "tooltip": "中文字体"
+  },
+  "assets/fonts/NotoSansJP-Regular.ttf": {
+    "description": "日文字体",
+    "tooltip": "日文字体"
+  },
+  "assets/fonts/OFL.txt": {
+    "description": "字体许可",
+    "tooltip": "字体许可"
+  },
+  "test/pdf_export_test.dart": {
+    "description": "PDF测试",
+    "tooltip": "PDF测试"
+  },
+  "lib/features/minutes/record_page.dart": {
+    "description": "会议记录页面",
+    "tooltip": "会议记录页面"
+  },
+  "lib/features/minutes/markdown_view.dart": {
+    "description": "纪要排版显示",
+    "tooltip": "纪要排版显示"
+  },
+  "lib/core/records": {
+    "description": "记录存储",
+    "tooltip": "记录存储"
+  },
+  "lib/core/records/meeting_record.dart": {
+    "description": "会议记录读写",
+    "tooltip": "会议记录读写"
+  },
+  "lib/features/records": {
+    "description": "记录列表",
+    "tooltip": "记录列表"
+  },
+  "lib/features/records/records_controller.dart": {
+    "description": "记录列表逻辑",
+    "tooltip": "记录列表逻辑"
+  },
+  "lib/features/records/records_page.dart": {
+    "description": "记录列表页面",
+    "tooltip": "记录列表页面"
+  },
+  "test/records_test.dart": {
+    "description": "记录保存测试",
+    "tooltip": "记录保存测试"
+  },
+  "lib/features/minutes/generation_controller.dart": {
+    "description": "AI生成通用逻辑",
+    "tooltip": "AI生成通用逻辑"
+  },
+  "lib/features/phrases": {
+    "description": "实用日语",
+    "tooltip": "实用日语"
+  },
+  "lib/features/phrases/phrases_controller.dart": {
+    "description": "实用日语提取",
+    "tooltip": "实用日语提取"
+  },
+  "test/phrases_test.dart": {
+    "description": "实用日语测试",
+    "tooltip": "实用日语测试"
+  },
+  "test/correction_test.dart": {
+    "description": "校对功能测试",
+    "tooltip": "校对功能测试"
+  },
+  "lib/core/platform": {
+    "description": "系统功能",
+    "tooltip": "系统功能"
+  },
+  "lib/core/platform/background.dart": {
+    "description": "后台录音和悬浮窗",
+    "tooltip": "后台录音和悬浮窗"
+  },
+  "lib/features/live/caption_view.dart": {
+    "description": "悬浮窗字幕",
+    "tooltip": "悬浮窗字幕"
+  },
+  "test/session_test.dart": {
+    "description": "暂停和重连测试",
+    "tooltip": "暂停和重连测试"
+  },
+  "android/app/src/main/kotlin/com/makedreamkai/kotoba_ai/RecordingService.kt": {
+    "description": "后台录音服务",
+    "tooltip": "后台录音服务"
+  },
+  ".github": {
+    "description": "GitHub配置",
+    "tooltip": "GitHub配置"
+  },
+  ".github/workflows": {
+    "description": "云端任务",
+    "tooltip": "云端任务"
+  },
+  ".github/workflows/ios-ipa.yml": {
+    "description": "iOS云打包",
+    "tooltip": "iOS云打包"
+  },
+  "docs/方案-iOS装机.md": {
+    "description": "iPhone装机步骤",
+    "tooltip": "iPhone装机步骤"
+  }
+}
