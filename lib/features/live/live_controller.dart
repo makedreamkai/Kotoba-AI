@@ -3,6 +3,7 @@ import 'dart:collection';
 import 'dart:math';
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/audio/mic.dart';
@@ -50,6 +51,19 @@ const languages = {
   'th': '泰语',
   'vi': '越南语',
 };
+
+/// 悬浮窗显示的最近三句（含正在说的），旧的在前。
+List<Caption> latestCaptions(LiveState state) {
+  final all = [...state.sentences, ?state.held, ?state.current];
+  return [
+    for (final s in all.skip(max(0, all.length - 3)))
+      (
+        header: [s.clockLabel, s.speakerLabel].where((part) => part.isNotEmpty).join('  '),
+        original: s.original,
+        translation: s.translation,
+      ),
+  ];
+}
 
 const levelCount = 40;
 const fontSizes = [16.0, 19.0, 23.0];
@@ -170,6 +184,9 @@ class LiveController extends Notifier<LiveState> {
   var _epoch = 0;
   var _attempts = 0;
 
+  /// 上次发给悬浮窗的字幕。
+  List<Caption> _captions = const [];
+
   @override
   LiveState build() {
     _mic = ref.watch(micProvider);
@@ -179,7 +196,16 @@ class LiveController extends Notifier<LiveState> {
       _retry?.cancel();
       _release().ignore();
     });
+    listenSelf((_, next) => _showCaptions(next));
     return const LiveState();
+  }
+
+  void _showCaptions(LiveState next) {
+    final captions = latestCaptions(next);
+    if (listEquals(captions, _captions)) return;
+    _captions = captions;
+    // 字幕发不出去不影响同传
+    _background.showCaptions(captions).catchError((Object _) {}).ignore();
   }
 
   /// 主按钮：开始、暂停、继续。

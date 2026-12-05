@@ -134,6 +134,12 @@ class FakeBackground implements Background {
 
   @override
   Future<void> enterPip() async => pipRequests++;
+
+  /// 每次发给悬浮窗的字幕。
+  final captions = <List<Caption>>[];
+
+  @override
+  Future<void> showCaptions(List<Caption> value) async => captions.add(value);
 }
 
 class Fakes {

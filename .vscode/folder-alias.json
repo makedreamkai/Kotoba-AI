@@ -710,5 +710,13 @@
   "docs/方案-iOS装机.md": {
     "description": "iPhone装机步骤",
     "tooltip": "iPhone装机步骤"
+  },
+  "ios/Runner/CaptionPip.swift": {
+    "description": "iPhone悬浮窗",
+    "tooltip": "iPhone悬浮窗"
+  },
+  "test/ios_captions_test.dart": {
+    "description": "悬浮窗字幕测试",
+    "tooltip": "悬浮窗字幕测试"
   }
 }

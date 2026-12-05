@@ -1,7 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../core/soniox/soniox_transcript.dart';
+import '../../core/platform/background.dart';
 import 'live_controller.dart';
 
 /// 悬浮窗里的字幕：黑底，只显示最近几句，新内容在最下面。
@@ -10,8 +10,7 @@ class CaptionView extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final state = ref.watch(liveProvider);
-    final latest = [...state.sentences, ?state.held, ?state.current].reversed.take(3).toList();
+    final latest = latestCaptions(ref.watch(liveProvider)).reversed.toList();
     return Material(
       color: Colors.black,
       child: latest.isEmpty
@@ -26,19 +25,18 @@ class CaptionView extends ConsumerWidget {
     );
   }
 
-  Widget _item(Sentence sentence) {
-    final header = [sentence.clockLabel, sentence.speakerLabel].where((part) => part.isNotEmpty).join('  ');
+  Widget _item(Caption caption) {
     return Padding(
       padding: const EdgeInsets.only(top: 6),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (header.isNotEmpty) Text(header, style: const TextStyle(color: Colors.white54, fontSize: 9)),
-          if (sentence.original.isNotEmpty)
-            Text(sentence.original, style: const TextStyle(color: Colors.white70, fontSize: 11)),
-          if (sentence.translation.isNotEmpty)
+          if (caption.header.isNotEmpty) Text(caption.header, style: const TextStyle(color: Colors.white54, fontSize: 9)),
+          if (caption.original.isNotEmpty)
+            Text(caption.original, style: const TextStyle(color: Colors.white70, fontSize: 11)),
+          if (caption.translation.isNotEmpty)
             Text(
-              sentence.translation,
+              caption.translation,
               style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w600),
             ),
         ],
