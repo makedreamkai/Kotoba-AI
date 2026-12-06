@@ -14,7 +14,9 @@ class CaptionView extends ConsumerWidget {
     return Material(
       color: Colors.black,
       child: latest.isEmpty
-          ? const Center(child: Text('等待说话…', style: TextStyle(color: Colors.white54, fontSize: 12)))
+          ? const Center(
+              child: Text('等待说话…', style: TextStyle(color: Colors.white54, fontSize: 12)),
+            )
           : ListView.builder(
               reverse: true,
               physics: const NeverScrollableScrollPhysics(),
@@ -31,7 +33,8 @@ class CaptionView extends ConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (caption.header.isNotEmpty) Text(caption.header, style: const TextStyle(color: Colors.white54, fontSize: 9)),
+          if (caption.header.isNotEmpty)
+            Text(caption.header, style: const TextStyle(color: Colors.white54, fontSize: 9)),
           if (caption.original.isNotEmpty)
             Text(caption.original, style: const TextStyle(color: Colors.white70, fontSize: 11)),
           if (caption.translation.isNotEmpty)

@@ -2,7 +2,9 @@ import 'dart:convert';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:shadcn_flutter/shadcn_flutter.dart' as shad;
 
+import '../theme.dart';
 import 'pdf_export.dart';
 import 'share_file.dart';
 
@@ -15,48 +17,52 @@ Future<void> showExportSheet(
   bool offerTranscript = false,
 }) async {
   var withTranscript = offerTranscript;
-  final messenger = ScaffoldMessenger.of(context);
+  // 导出途中页面可能关掉，提示挂在导航器上
+  final navigator = Navigator.of(context, rootNavigator: true).context;
   final buildPdf = ref.read(pdfBuilderProvider);
   final share = ref.read(fileSharerProvider);
-  final extension = await showModalBottomSheet<String>(
-    context: context,
-    showDragHandle: true,
-    builder: (context) => SafeArea(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (offerTranscript)
-            StatefulBuilder(
-              builder: (_, setState) => SwitchListTile(
-                title: const Text('附上双语全文'),
-                value: withTranscript,
-                onChanged: (value) => setState(() => withTranscript = value),
+  final extension = await showGlassSheet<String>(context, (context) {
+    Widget format(IconData icon, String label, String extension) => shad.OutlineButton(
+      alignment: Alignment.centerLeft,
+      leading: Icon(icon, color: AppColors.accent),
+      onPressed: () => Navigator.pop(context, extension),
+      child: Padding(padding: const EdgeInsets.symmetric(vertical: 6), child: Text(label)),
+    );
+    return SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 4, 20, 16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (offerTranscript)
+              StatefulBuilder(
+                builder: (_, setState) => Padding(
+                  padding: const EdgeInsets.only(bottom: 16),
+                  child: Row(
+                    children: [
+                      const Expanded(child: Text('附上双语全文')),
+                      shad.Switch(value: withTranscript, onChanged: (value) => setState(() => withTranscript = value)),
+                    ],
+                  ),
+                ),
               ),
-            ),
-          ListTile(
-            leading: const Icon(Icons.picture_as_pdf_rounded),
-            title: const Text('PDF 文件'),
-            onTap: () => Navigator.pop(context, 'pdf'),
-          ),
-          ListTile(
-            leading: const Icon(Icons.description_rounded),
-            title: const Text('Markdown 文件'),
-            onTap: () => Navigator.pop(context, 'md'),
-          ),
-        ],
+            format(Icons.picture_as_pdf_rounded, 'PDF 文件', 'pdf'),
+            const SizedBox(height: 10),
+            format(Icons.description_rounded, 'Markdown 文件', 'md'),
+          ],
+        ),
       ),
-    ),
-  );
+    );
+  });
   if (extension == null) return;
   final pdf = extension == 'pdf';
   try {
     final content = markdown(withTranscript);
-    if (pdf) messenger.showSnackBar(const SnackBar(content: Text('正在生成 PDF…'), duration: Duration(seconds: 2)));
+    if (pdf && navigator.mounted) showMessage(navigator, '正在生成 PDF…', duration: const Duration(seconds: 2));
     final bytes = pdf ? await buildPdf(content) : utf8.encode(content);
-    // 提示不要挡住后面的消息
-    if (pdf) messenger.removeCurrentSnackBar();
     await share(exportFileName(title, DateTime.now(), extension), bytes, pdf ? 'application/pdf' : 'text/markdown');
   } catch (_) {
-    messenger.showSnackBar(const SnackBar(content: Text('导出失败，可以先用复制')));
+    if (navigator.mounted) showMessage(navigator, '导出失败，可以先用复制');
   }
 }

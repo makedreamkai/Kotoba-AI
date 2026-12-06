@@ -13,6 +13,15 @@ class PhrasesController extends GenerationController {
   LlmRequest request(AppSettings settings, List<Sentence> sentences, String language) =>
       phrasesRequest(settings, sentences: sentences);
 
+  /// 接着 [existing] 提取剩下的表达。
+  Future<void> more(String recordId, List<Sentence> sentences, String existing) => run(
+    recordId,
+    state.language,
+    (settings, _) => phrasesRequest(settings, sentences: sentences, exclude: phraseTitles(existing)),
+    previous: existing,
+    merge: appendPhrases,
+  );
+
   @override
   Future<void> save(RecordsController records, String recordId, String text, String language) =>
       records.savePhrases(recordId, text);

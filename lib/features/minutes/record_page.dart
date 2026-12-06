@@ -1,7 +1,9 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:shadcn_flutter/shadcn_flutter.dart' as shad;
 
+import '../../core/audio/player.dart';
 import '../../core/export/export_sheet.dart';
 import '../../core/llm/prompts.dart';
 import '../../core/records/meeting_record.dart';
@@ -9,6 +11,8 @@ import '../../core/theme.dart';
 import '../live/live_controller.dart';
 import '../live/transcript_view.dart';
 import '../phrases/phrases_controller.dart';
+import '../practice/review_controller.dart';
+import '../records/playback_controller.dart';
 import '../records/records_controller.dart';
 import '../records/records_page.dart';
 import '../settings/settings_page.dart';
@@ -17,69 +21,96 @@ import 'minutes_controller.dart';
 
 const _minutesLanguages = {'zh': '🇨🇳 中文', 'ja': '🇯🇵 日语', 'en': '🇺🇸 英语'};
 
-enum _Tab { transcript, minutes, phrases }
+/// 批改只在对话练习的记录里出现，所以排在最后。
+enum _Tab { transcript, minutes, phrases, review }
 
-/// 会议记录：原文、AI 纪要和实用日语三个标签页。
+/// 会议记录：原文、AI 纪要和实用日语三个标签页；对话练习多一个批改页。
 class RecordPage extends ConsumerStatefulWidget {
-  const RecordPage({super.key, required this.recordId});
+  const RecordPage({super.key, required this.recordId, this.showReview = false});
 
   final String recordId;
+
+  /// 打开时直接看批改。
+  final bool showReview;
 
   @override
   ConsumerState<RecordPage> createState() => _RecordPageState();
 }
 
 class _RecordPageState extends ConsumerState<RecordPage> {
-  var _tab = _Tab.minutes;
+  _Tab? _chosen;
+  late final Player _player;
+
+  @override
+  void initState() {
+    super.initState();
+    _player = ref.read(playerProvider);
+  }
+
+  @override
+  void dispose() {
+    // 离开页面就不再回放
+    _player.stop().ignore();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     final record = ref.watch(recordsProvider.select((all) => all.where((r) => r.id == widget.recordId).firstOrNull));
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('会议记录', style: TextStyle(fontWeight: FontWeight.w800)),
-        actions: [
-          IconButton(
-            tooltip: '关闭',
-            onPressed: () => Navigator.of(context).popUntil((route) => route.isFirst),
-            icon: const Icon(Icons.close_rounded),
-          ),
-        ],
-      ),
-      body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                children: [
-                  _ListButton(
-                    onTap: () => Navigator.of(context).pushAndRemoveUntil(
-                      MaterialPageRoute<void>(builder: (_) => const RecordsPage()),
-                      (route) => route.isFirst,
+    final practice = record?.practice ?? widget.showReview;
+    final tab = _chosen ?? (practice ? _Tab.review : _Tab.minutes);
+    return AppBackground(
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
+        appBar: AppBar(
+          title: const Text('会议记录', style: TextStyle(fontWeight: FontWeight.w800)),
+          actions: [
+            Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: AppIconButton(
+                tooltip: '关闭',
+                onPressed: () => Navigator.of(context).popUntil((route) => route.isFirst),
+                icon: Icons.close_rounded,
+              ),
+            ),
+          ],
+        ),
+        body: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    _ListButton(
+                      onTap: () => Navigator.of(context).pushAndRemoveUntil(
+                        MaterialPageRoute<void>(builder: (_) => const RecordsPage()),
+                        (route) => route.isFirst,
+                      ),
                     ),
-                  ),
-                  const Spacer(),
-                  _Tabs(selected: _tab, onChanged: (value) => setState(() => _tab = value)),
-                ],
-              ),
-              const SizedBox(height: 12),
-              Expanded(
-                child: Material(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(18),
-                  clipBehavior: Clip.antiAlias,
-                  child: record == null
-                      ? const Center(child: Text('这条记录已经删除', style: TextStyle(color: AppColors.hint)))
-                      : switch (_tab) {
-                          _Tab.transcript => _TranscriptTab(record),
-                          _Tab.minutes => _MinutesTab(record),
-                          _Tab.phrases => _PhrasesTab(record),
-                        },
+                    const Spacer(),
+                    _Tabs(selected: tab, practice: practice, onChanged: (value) => setState(() => _chosen = value)),
+                  ],
                 ),
-              ),
-            ],
+                const SizedBox(height: 12),
+                Expanded(
+                  child: GlassPanel(
+                    opacity: 0.78,
+                    child: record == null
+                        ? const Center(
+                            child: Text('这条记录已经删除', style: TextStyle(color: AppColors.hint)),
+                          )
+                        : switch (tab) {
+                            _Tab.transcript => _TranscriptTab(record),
+                            _Tab.minutes => _MinutesTab(record),
+                            _Tab.phrases => _PhrasesTab(record),
+                            _Tab.review => _ReviewTab(record),
+                          },
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -93,81 +124,58 @@ class _ListButton extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => RaisedTile(
-        onTap: onTap,
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 13),
-        child: const Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(Icons.menu_rounded, size: 20),
-            SizedBox(width: 6),
-            Text('记录列表', style: TextStyle(fontWeight: FontWeight.w600)),
-          ],
-        ),
-      );
+  Widget build(BuildContext context) =>
+      shad.OutlineButton(onPressed: onTap, leading: const Icon(Icons.menu_rounded), child: const Text('记录列表'));
 }
 
 class _Tabs extends StatelessWidget {
-  const _Tabs({required this.selected, required this.onChanged});
+  const _Tabs({required this.selected, required this.practice, required this.onChanged});
 
   final _Tab selected;
+  final bool practice;
   final ValueChanged<_Tab> onChanged;
 
-  Widget _item(_Tab tab, IconData icon, String label) {
+  shad.TabItem _item(_Tab tab, IconData icon, String label) {
     final active = tab == selected;
-    return Material(
-      key: Key('tab_${tab.name}'),
-      color: active ? Colors.white : Colors.transparent,
-      elevation: active ? 1.5 : 0,
-      borderRadius: BorderRadius.circular(10),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(10),
-        onTap: () => onChanged(tab),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 11),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(icon, size: 20, color: active ? AppColors.accent : AppColors.ink),
-              if (active) ...[
-                const SizedBox(width: 6),
-                Text(label, style: const TextStyle(fontWeight: FontWeight.w700)),
-              ],
-            ],
-          ),
-        ),
+    return shad.TabItem(
+      child: Row(
+        key: Key('tab_${tab.name}'),
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 20, color: active ? AppColors.accent : AppColors.ink),
+          if (active) ...[const SizedBox(width: 6), Text(label)],
+        ],
       ),
     );
   }
 
   @override
-  Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.all(4),
-        decoration: BoxDecoration(color: AppColors.chip, borderRadius: BorderRadius.circular(13)),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            _item(_Tab.transcript, Icons.article_rounded, '原文'),
-            _item(_Tab.minutes, Icons.auto_awesome_rounded, 'AI纪要'),
-            _item(_Tab.phrases, Icons.school_rounded, '实用日语'),
-          ],
-        ),
-      );
+  Widget build(BuildContext context) => shad.Tabs(
+    index: selected.index,
+    onChanged: (i) => onChanged(_Tab.values[i]),
+    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+    children: [
+      _item(_Tab.transcript, Icons.article_rounded, '原文'),
+      _item(_Tab.minutes, Icons.summarize_rounded, 'AI纪要'),
+      _item(_Tab.phrases, Icons.school_rounded, '实用日语'),
+      if (practice) _item(_Tab.review, Icons.spellcheck_rounded, '批改'),
+    ],
+  );
 }
 
 Widget _cardHeader(List<Widget> children) => Column(
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 10, 6, 8),
-          child: SizedBox(height: 48, child: Row(children: children)),
-        ),
-        const Divider(height: 1, indent: 16, endIndent: 16, color: AppColors.line),
-      ],
-    );
+  children: [
+    Padding(
+      padding: const EdgeInsets.fromLTRB(16, 10, 6, 8),
+      child: SizedBox(height: 48, child: Row(children: children)),
+    ),
+    const Divider(height: 1, indent: 16, endIndent: 16, color: AppColors.line),
+  ],
+);
 
 Future<void> _copy(BuildContext context, String text) async {
   await Clipboard.setData(ClipboardData(text: text));
-  if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('已复制')));
+  if (context.mounted) showMessage(context, '已复制');
 }
 
 class _TranscriptTab extends ConsumerWidget {
@@ -180,6 +188,8 @@ class _TranscriptTab extends ConsumerWidget {
     final fontIndex = ref.watch(liveProvider.select((s) => s.fontIndex));
     final sentences = record.sentences;
     String chat() => exportChat(sentences, date: record.startedAt);
+    final playback = ref.watch(playbackProvider);
+    final mine = playback.recordId == record.id;
 
     return Column(
       children: [
@@ -204,19 +214,24 @@ class _TranscriptTab extends ConsumerWidget {
               ],
             ),
           ),
-          IconButton(
+          AppIconButton(
             tooltip: '导出聊天记录',
             onPressed: sentences.isEmpty
                 ? null
                 : () => showExportSheet(context, ref, title: '聊天记录', markdown: (_) => chat()),
-            icon: const Icon(Icons.download_rounded),
+            icon: Icons.download_rounded,
           ),
-          IconButton(
+          AppIconButton(
             tooltip: '复制聊天记录',
             onPressed: sentences.isEmpty ? null : () => _copy(context, chat()),
-            icon: const Icon(Icons.copy_rounded),
+            icon: Icons.copy_rounded,
           ),
         ]),
+        if (mine && playback.message != null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+            child: Text(playback.message!, style: const TextStyle(color: AppColors.errorText, fontSize: 12)),
+          ),
         Expanded(
           child: TranscriptView(
             sentences: sentences,
@@ -224,6 +239,8 @@ class _TranscriptTab extends ConsumerWidget {
             current: null,
             translationOnly: false,
             fontSize: fontSizes[fontIndex],
+            playing: mine ? playback.index : null,
+            onPlay: (index) => ref.read(playbackProvider.notifier).toggle(record, index),
           ),
         ),
       ],
@@ -255,7 +272,7 @@ class _MinutesTab extends ConsumerWidget {
     return Column(
       children: [
         _cardHeader([
-          const Icon(Icons.auto_awesome_rounded, color: AppColors.accent, size: 20),
+          const Icon(Icons.summarize_rounded, color: AppColors.accent, size: 20),
           const SizedBox(width: 6),
           Expanded(
             child: Row(
@@ -269,27 +286,30 @@ class _MinutesTab extends ConsumerWidget {
                   ),
                 ),
                 const SizedBox(width: 8),
-                PopupMenuButton<String>(
-                  tooltip: '纪要语言',
-                  enabled: !generating,
-                  onSelected: (to) {
-                    if (to == language) return;
-                    // 已经生成过就按新语言重新生成
-                    text.isNotEmpty ? generate(to) : controller.setLanguage(to);
-                  },
-                  itemBuilder: (_) => [
-                    for (final MapEntry(:key, :value) in _minutesLanguages.entries)
-                      PopupMenuItem(value: key, child: Text(value)),
-                  ],
-                  child: Container(
-                    padding: const EdgeInsets.fromLTRB(8, 8, 2, 8),
-                    decoration: BoxDecoration(color: AppColors.chip, borderRadius: BorderRadius.circular(10)),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(_minutesLanguages[language]!, style: const TextStyle(fontSize: 13)),
-                        const Icon(Icons.chevron_right_rounded, size: 18),
-                      ],
+                Tooltip(
+                  message: '纪要语言',
+                  child: shad.Select<String>(
+                    value: language,
+                    adaptiveOverlay: false,
+                    constraints: const BoxConstraints(minWidth: 118),
+                    // 弹出列表比按钮宽，选项不折行
+                    popupConstraints: const BoxConstraints(minWidth: 168, maxWidth: 168, maxHeight: 240),
+                    overlayConfiguration: const shad.PopoverConfiguration(alignment: Alignment.topCenter),
+                    onChanged: generating
+                        ? null
+                        : (to) {
+                            if (to == null || to == language) return;
+                            // 已经生成过就按新语言重新生成
+                            text.isNotEmpty ? generate(to) : controller.setLanguage(to);
+                          },
+                    itemBuilder: (_, code) => Text(_minutesLanguages[code]!, style: const TextStyle(fontSize: 13)),
+                    popup: (_) => shad.SelectPopup<String>(
+                      items: shad.SelectItemList(
+                        children: [
+                          for (final MapEntry(:key, :value) in _minutesLanguages.entries)
+                            shad.SelectItemButton(value: key, child: Text(value)),
+                        ],
+                      ),
                     ),
                   ),
                 ),
@@ -297,19 +317,12 @@ class _MinutesTab extends ConsumerWidget {
             ),
           ),
           if (ready) ...[
-            IconButton(
+            AppIconButton(
               tooltip: '导出纪要',
-              visualDensity: VisualDensity.compact,
-              onPressed: () =>
-                  showExportSheet(context, ref, title: '会议纪要', markdown: markdown, offerTranscript: true),
-              icon: const Icon(Icons.download_rounded),
+              onPressed: () => showExportSheet(context, ref, title: '会议纪要', markdown: markdown, offerTranscript: true),
+              icon: Icons.download_rounded,
             ),
-            IconButton(
-              tooltip: '复制纪要',
-              visualDensity: VisualDensity.compact,
-              onPressed: () => _copy(context, markdown(false)),
-              icon: const Icon(Icons.copy_rounded),
-            ),
+            AppIconButton(tooltip: '复制纪要', onPressed: () => _copy(context, markdown(false)), icon: Icons.copy_rounded),
           ],
         ]),
         Expanded(
@@ -325,7 +338,7 @@ class _MinutesTab extends ConsumerWidget {
                   onSettingsClosed: () => controller.setLanguage(language),
                 )
               : _Start(
-                  icon: Icons.auto_awesome_rounded,
+                  icon: Icons.summarize_rounded,
                   title: 'AI自动总结会议纪要',
                   action: '开始总结',
                   onStart: sentences.isEmpty ? null : generate,
@@ -354,24 +367,25 @@ class _PhrasesTab extends ConsumerWidget {
     final ready = !generating && error == null && text.isNotEmpty;
     String markdown() => exportPhrases(text, date: record.startedAt);
     void generate() => controller.generate(record.id, sentences);
+    // 一批装满了，说明可能还有没列出来的
+    final exhausted = active && state.exhausted;
+    final canContinue = !exhausted && phraseTitles(text).length >= phrasesPerBatch;
 
     return Column(
       children: [
         _cardHeader([
           const Icon(Icons.school_rounded, color: AppColors.accent, size: 20),
           const SizedBox(width: 6),
-          const Expanded(child: Text('实用日语', style: TextStyle(fontWeight: FontWeight.w700))),
+          const Expanded(
+            child: Text('实用日语', style: TextStyle(fontWeight: FontWeight.w700)),
+          ),
           if (ready) ...[
-            IconButton(
+            AppIconButton(
               tooltip: '导出实用日语',
               onPressed: () => showExportSheet(context, ref, title: '实用日语', markdown: (_) => markdown()),
-              icon: const Icon(Icons.download_rounded),
+              icon: Icons.download_rounded,
             ),
-            IconButton(
-              tooltip: '复制实用日语',
-              onPressed: () => _copy(context, markdown()),
-              icon: const Icon(Icons.copy_rounded),
-            ),
+            AppIconButton(tooltip: '复制实用日语', onPressed: () => _copy(context, markdown()), icon: Icons.copy_rounded),
           ],
         ]),
         Expanded(
@@ -384,12 +398,72 @@ class _PhrasesTab extends ConsumerWidget {
                   needsSettings: active && state.needsSettings,
                   onRegenerate: generate,
                   onSettingsClosed: () => controller.setLanguage(state.language),
+                  note: exhausted ? '没有更多可以提取的表达了' : null,
+                  onMore: canContinue ? () => controller.more(record.id, sentences, text) : null,
                 )
               : _Start(
                   icon: Icons.school_rounded,
                   title: hasJapanese ? '从对话里提取实用日语' : '这条记录里没有日语对话',
                   action: '开始提取',
                   onStart: hasJapanese ? generate : null,
+                ),
+        ),
+      ],
+    );
+  }
+}
+
+class _ReviewTab extends ConsumerWidget {
+  const _ReviewTab(this.record);
+
+  final MeetingRecord record;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final sentences = record.sentences;
+    final state = ref.watch(reviewProvider);
+    final controller = ref.read(reviewProvider.notifier);
+    final active = state.recordId == record.id;
+    final generating = active && state.generating;
+    final error = active ? state.error : null;
+    final text = active && (state.generating || state.text.isNotEmpty) ? state.text : record.review;
+    final ready = !generating && error == null && text.isNotEmpty;
+    String markdown() => exportReview(text, date: record.startedAt);
+    void generate() => controller.generate(record.id, sentences);
+
+    return Column(
+      children: [
+        _cardHeader([
+          const Icon(Icons.spellcheck_rounded, color: AppColors.accent, size: 20),
+          const SizedBox(width: 6),
+          const Expanded(
+            child: Text('对话批改', style: TextStyle(fontWeight: FontWeight.w700)),
+          ),
+          if (ready) ...[
+            AppIconButton(
+              tooltip: '导出批改',
+              onPressed: () => showExportSheet(context, ref, title: '对话批改', markdown: (_) => markdown()),
+              icon: Icons.download_rounded,
+            ),
+            AppIconButton(tooltip: '复制批改', onPressed: () => _copy(context, markdown()), icon: Icons.copy_rounded),
+          ],
+        ]),
+        Expanded(
+          child: generating || error != null || text.isNotEmpty
+              ? _Result(
+                  text: text,
+                  progress: '正在批改对话…',
+                  generating: generating,
+                  error: error,
+                  needsSettings: active && state.needsSettings,
+                  onRegenerate: generate,
+                  onSettingsClosed: () => controller.setLanguage(state.language),
+                )
+              : _Start(
+                  icon: Icons.spellcheck_rounded,
+                  title: '让 AI 批改这段对话',
+                  action: '开始批改',
+                  onStart: sentences.isEmpty ? null : generate,
                 ),
         ),
       ],
@@ -407,26 +481,28 @@ class _Start extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, size: 72, color: AppColors.ink),
-            const SizedBox(height: 24),
-            Text(title, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
-            const SizedBox(height: 22),
-            FilledButton(
-              onPressed: onStart,
-              style: FilledButton.styleFrom(
-                backgroundColor: AppColors.accent,
-                foregroundColor: Colors.white,
-                padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 14),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-              ),
-              child: Text(action, style: const TextStyle(fontSize: 16)),
-            ),
-          ],
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: 108,
+          height: 108,
+          decoration: const BoxDecoration(
+            shape: BoxShape.circle,
+            gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: AppColors.backdrop),
+          ),
+          child: Icon(icon, size: 52, color: AppColors.accent),
         ),
-      );
+        const SizedBox(height: 24),
+        Text(title, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
+        const SizedBox(height: 22),
+        shad.PrimaryButton(
+          onPressed: onStart,
+          child: Padding(padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 4), child: Text(action)),
+        ),
+      ],
+    ),
+  );
 }
 
 class _Result extends StatelessWidget {
@@ -438,7 +514,14 @@ class _Result extends StatelessWidget {
     required this.needsSettings,
     required this.onRegenerate,
     required this.onSettingsClosed,
+    this.note,
+    this.onMore,
   });
+
+  final String? note;
+
+  /// 非空时底部显示「继续提取」。
+  final VoidCallback? onMore;
 
   final String text;
   final String progress;
@@ -457,35 +540,48 @@ class _Result extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => SingleChildScrollView(
-        padding: const EdgeInsets.all(18),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (error != null) ...[
-              Text(error!, style: const TextStyle(color: AppColors.errorText)),
-              if (needsSettings)
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: TextButton(onPressed: () => _openSettings(context), child: const Text('去设置')),
-                ),
-              const SizedBox(height: 12),
-            ],
-            if (generating) ...[
-              const LinearProgressIndicator(color: AppColors.accent),
-              const SizedBox(height: 12),
-              if (text.isEmpty) Text(progress, style: const TextStyle(color: AppColors.hint)),
-            ],
-            if (text.isNotEmpty) MarkdownView(text),
-            if (!generating)
-              Align(
-                alignment: Alignment.centerLeft,
-                child: TextButton.icon(
+    padding: const EdgeInsets.all(18),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (error != null) ...[
+          Text(error!, style: const TextStyle(color: AppColors.errorText)),
+          if (needsSettings)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: shad.OutlineButton(onPressed: () => _openSettings(context), child: const Text('去设置')),
+            ),
+          const SizedBox(height: 12),
+        ],
+        if (generating) ...[
+          const shad.LinearProgressIndicator(),
+          const SizedBox(height: 12),
+          if (text.isEmpty) Text(progress, style: const TextStyle(color: AppColors.hint)),
+        ],
+        if (text.isNotEmpty) MarkdownView(text),
+        if (note != null) Text(note!, style: const TextStyle(color: AppColors.hint)),
+        if (!generating)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Wrap(
+              spacing: 10,
+              runSpacing: 8,
+              children: [
+                if (onMore != null)
+                  shad.PrimaryButton(
+                    onPressed: onMore,
+                    leading: const Icon(Icons.add_rounded),
+                    child: const Text('继续提取'),
+                  ),
+                shad.OutlineButton(
                   onPressed: onRegenerate,
-                  icon: const Icon(Icons.refresh_rounded, size: 18),
-                  label: const Text('重新生成'),
+                  leading: const Icon(Icons.refresh_rounded),
+                  child: const Text('重新生成'),
                 ),
-              ),
-          ],
-        ),
-      );
+              ],
+            ),
+          ),
+      ],
+    ),
+  );
 }

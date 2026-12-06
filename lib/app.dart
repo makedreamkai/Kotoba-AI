@@ -1,5 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:shadcn_flutter/shadcn_flutter.dart' as shad;
+import 'package:shadcn_flutter_material/shadcn_flutter_material.dart' show MaterialShadcnApp;
 
 import 'core/platform/background.dart';
 import 'core/theme.dart';
@@ -12,9 +14,13 @@ class KotobaApp extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final inPip = ref.watch(backgroundProvider).inPip;
-    return MaterialApp(
+    return MaterialShadcnApp(
       title: 'Kotoba-AI',
-      theme: appTheme,
+      theme: shadTheme,
+      themeMode: shad.ThemeMode.light,
+      materialTheme: appTheme,
+      // 默认在手机上放大 1.25 倍，窄屏放不下
+      scaling: const shad.AdaptiveScaling(1.1),
       home: const LivePage(),
       builder: (context, child) => ValueListenableBuilder(
         valueListenable: inPip,

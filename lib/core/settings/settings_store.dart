@@ -14,6 +14,7 @@ class AppSettings {
     this.minutesModel = defaultMinutesModel,
     this.correctionModel = defaultCorrectionModel,
     this.correction = false,
+    this.annotate = false,
     this.glossary = '',
   });
 
@@ -33,6 +34,9 @@ class AppSettings {
   /// 是否在每句话说完后用大模型校对译文。
   final bool correction;
 
+  /// 是否给每句日语标注口语说法和语法点。
+  final bool annotate;
+
   /// 术语表，一行一条，例如 `田中=田中部长`。
   final String glossary;
 
@@ -47,19 +51,20 @@ class AppSettings {
     String? minutesModel,
     String? correctionModel,
     bool? correction,
+    bool? annotate,
     String? glossary,
-  }) =>
-      AppSettings(
-        apiKey: apiKey ?? this.apiKey,
-        region: region ?? this.region,
-        llmFormat: llmFormat ?? this.llmFormat,
-        llmBaseUrl: llmBaseUrl ?? this.llmBaseUrl,
-        llmKey: llmKey ?? this.llmKey,
-        minutesModel: minutesModel ?? this.minutesModel,
-        correctionModel: correctionModel ?? this.correctionModel,
-        correction: correction ?? this.correction,
-        glossary: glossary ?? this.glossary,
-      );
+  }) => AppSettings(
+    apiKey: apiKey ?? this.apiKey,
+    region: region ?? this.region,
+    llmFormat: llmFormat ?? this.llmFormat,
+    llmBaseUrl: llmBaseUrl ?? this.llmBaseUrl,
+    llmKey: llmKey ?? this.llmKey,
+    minutesModel: minutesModel ?? this.minutesModel,
+    correctionModel: correctionModel ?? this.correctionModel,
+    correction: correction ?? this.correction,
+    annotate: annotate ?? this.annotate,
+    glossary: glossary ?? this.glossary,
+  );
 }
 
 abstract class SettingsStore {
@@ -83,6 +88,7 @@ class SecureSettingsStore implements SettingsStore {
       minutesModel: values['llm_minutes_model'] ?? defaultMinutesModel,
       correctionModel: values['llm_correction_model'] ?? defaultCorrectionModel,
       correction: values['llm_correction'] == 'true',
+      annotate: values['llm_annotate'] == 'true',
       glossary: values['glossary'] ?? '',
     );
   }
@@ -98,6 +104,7 @@ class SecureSettingsStore implements SettingsStore {
       'llm_minutes_model': settings.minutesModel,
       'llm_correction_model': settings.correctionModel,
       'llm_correction': '${settings.correction}',
+      'llm_annotate': '${settings.annotate}',
       'glossary': settings.glossary,
     };
     for (final MapEntry(:key, :value) in values.entries) {

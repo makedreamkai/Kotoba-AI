@@ -42,6 +42,9 @@ dependencies:
   share_plus: ^13.3.1
   pdf: ^3.13.1
   path_provider: ^2.1.6
+  shadcn_flutter: ^0.0.55
+  shadcn_flutter_material: ^0.0.54
+  audioplayers: ^6.8.1
 
 dev_dependencies:
   flutter_test:

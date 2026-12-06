@@ -14,9 +14,11 @@ import io.flutter.plugin.common.MethodChannel
 class MainActivity : FlutterActivity() {
     private var channel: MethodChannel? = null
     private var recording = false
+    private var systemAudio: SystemAudioChannel? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        systemAudio = SystemAudioChannel(this, flutterEngine.dartExecutor.binaryMessenger)
         channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "kotoba/background").apply {
             setMethodCallHandler { call, result ->
                 try {
@@ -82,7 +84,14 @@ class MainActivity : FlutterActivity() {
         channel?.invokeMethod("pip", isInPictureInPictureMode)
     }
 
+    @Deprecated("FlutterActivity 只提供这个回调")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        systemAudio?.onActivityResult(requestCode, resultCode, data)
+    }
+
     override fun onDestroy() {
+        systemAudio?.dispose()
         if (recording) stopService(Intent(this, RecordingService::class.java))
         super.onDestroy()
     }

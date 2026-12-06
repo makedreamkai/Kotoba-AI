@@ -20,87 +20,91 @@ class RecordsPage extends ConsumerWidget {
   const RecordsPage({super.key});
 
   Future<void> _delete(BuildContext context, WidgetRef ref, MeetingRecord record) async {
-    final messenger = ScaffoldMessenger.of(context);
+    // 记录删掉后这一行就没了，提示挂在导航器上
+    final navigator = Navigator.of(context, rootNavigator: true).context;
     final records = ref.read(recordsProvider.notifier);
     final live = ref.read(liveProvider.notifier);
     final isLive = ref.read(liveProvider).recordId == record.id;
     if (isLive && ref.read(liveProvider).status != LiveStatus.idle) {
-      messenger.showSnackBar(const SnackBar(content: Text('这场会议还没结束，停止后才能删除')));
+      showMessage(context, '这场会议还没结束，停止后才能删除');
       return;
     }
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('删除这条记录？'),
-        content: Text('“${record.title}”的原文、译文、纪要和实用日语都会删除，无法恢复。'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('取消')),
-          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('删除')),
-        ],
-      ),
+    final confirmed = await showConfirmDialog(
+      context,
+      title: '删除这条记录？',
+      message: '“${record.title}”的原文、译文、纪要和实用日语都会删除，无法恢复。',
+      action: '删除',
+      destructive: true,
     );
-    if (confirmed != true) return;
+    if (!confirmed) return;
     // 删的是当前这场时，同传界面一起清空，避免又被存回去
     if (isLive) live.clear();
     try {
       await records.delete(record.id);
     } catch (_) {
-      messenger.showSnackBar(const SnackBar(content: Text('删除失败')));
+      if (navigator.mounted) showMessage(navigator, '删除失败');
     }
   }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final records = ref.watch(recordsProvider);
-    return Scaffold(
-      appBar: AppBar(title: const Text('记录列表', style: TextStyle(fontWeight: FontWeight.w800))),
-      body: records.isEmpty
-          ? const Center(child: Text('还没有记录', style: TextStyle(color: AppColors.hint, fontSize: 16)))
-          : ListView.separated(
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
-              itemCount: records.length,
-              separatorBuilder: (_, _) => const SizedBox(height: 10),
-              itemBuilder: (context, i) {
-                final record = records[i];
-                return Material(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(14),
-                  clipBehavior: Clip.antiAlias,
-                  child: ListTile(
-                    contentPadding: const EdgeInsets.fromLTRB(16, 4, 4, 4),
-                    onTap: () => Navigator.of(context)
-                        .push(MaterialPageRoute<void>(builder: (_) => RecordPage(recordId: record.id))),
-                    title: Text(
-                      record.title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontWeight: FontWeight.w700),
-                    ),
-                    subtitle: Row(
-                      children: [
-                        Flexible(
-                          child: Text(
-                            recordSubtitle(record),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(color: AppColors.hint, fontSize: 12),
+    return AppBackground(
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
+        appBar: AppBar(
+          title: const Text('记录列表', style: TextStyle(fontWeight: FontWeight.w800)),
+        ),
+        body: records.isEmpty
+            ? const Center(
+                child: Text('还没有记录', style: TextStyle(color: AppColors.hint, fontSize: 16)),
+              )
+            : ListView.separated(
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+                itemCount: records.length,
+                separatorBuilder: (_, _) => const SizedBox(height: 10),
+                itemBuilder: (context, i) {
+                  final record = records[i];
+                  return GlassPanel(
+                    opacity: 0.7,
+                    child: ListTile(
+                      contentPadding: const EdgeInsets.fromLTRB(16, 4, 4, 4),
+                      onTap: () =>
+                          Navigator.of(context)
+                              .push(MaterialPageRoute<void>(builder: (_) => RecordPage(recordId: record.id))),
+                      title: Text(
+                        record.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                      subtitle: Row(
+                        children: [
+                          Flexible(
+                            child: Text(
+                              recordSubtitle(record),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(color: AppColors.hint, fontSize: 12),
+                            ),
                           ),
-                        ),
-                        if (record.minutes.isNotEmpty) ...[
-                          const SizedBox(width: 6),
-                          const Icon(Icons.auto_awesome_rounded, size: 14, color: AppColors.accent),
+                          if (record.minutes.isNotEmpty) ...[
+                            const SizedBox(width: 6),
+                            const Icon(Icons.summarize_rounded, size: 14, color: AppColors.accent),
+                          ],
                         ],
-                      ],
+                      ),
+                      trailing: AppIconButton(
+                        tooltip: '删除',
+                        onPressed: () => _delete(context, ref, record),
+                        icon: Icons.delete_outline_rounded,
+                        color: AppColors.hint,
+                      ),
                     ),
-                    trailing: IconButton(
-                      tooltip: '删除',
-                      onPressed: () => _delete(context, ref, record),
-                      icon: const Icon(Icons.delete_outline_rounded, color: AppColors.hint),
-                    ),
-                  ),
-                );
-              },
-            ),
+                  );
+                },
+              ),
+      ),
     );
   }
 }

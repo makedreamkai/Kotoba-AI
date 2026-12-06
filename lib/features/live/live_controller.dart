@@ -6,7 +6,10 @@ import 'dart:typed_data';
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/audio/audio_store.dart';
 import '../../core/audio/mic.dart';
+import '../../core/audio/player.dart';
+import '../../core/audio/system_audio.dart';
 import '../../core/llm/llm_client.dart';
 import '../../core/llm/prompts.dart';
 import '../../core/platform/background.dart';
@@ -15,16 +18,29 @@ import '../../core/soniox/soniox_protocol.dart';
 import '../../core/soniox/soniox_session.dart';
 import '../../core/soniox/soniox_transcript.dart';
 import '../records/records_controller.dart';
+import '../speech/speech_controller.dart';
 
 /// idle：没有进行中的会议；paused：会议暂停，可以继续。
 enum LiveStatus { idle, connecting, listening, paused, stopping }
+
+/// 同一套录音识别被三个功能共用，各页面只显示属于自己的内容。
+enum SessionKind {
+  meeting('实时同传'),
+  practice('对话练习'),
+  system('手机声音转写');
+
+  const SessionKind(this.label);
+
+  final String label;
+}
 
 /// 断网时最多缓存这么多声音（约 5 分钟）。
 const maxBufferBytes = sampleRate * 2 * 300;
 
 /// 第几次重连前等多久。
 final reconnectDelayProvider = Provider<Duration Function(int attempt)>(
-  (ref) => (attempt) => Duration(seconds: min(15, 1 << min(attempt, 4))),
+  (ref) =>
+      (attempt) => Duration(seconds: min(15, 1 << min(attempt, 4))),
 );
 
 /// 一段还没确认识别完的声音。
@@ -86,6 +102,9 @@ class LiveState {
     this.translationOnly = false,
     this.fontIndex = 1,
     this.device,
+    this.practice = false,
+    this.system = false,
+    this.errorKind = SessionKind.meeting,
   });
 
   final LiveStatus status;
@@ -120,6 +139,22 @@ class LiveState {
   final bool translationOnly;
   final int fontIndex;
 
+  /// 当前这场是对话练习。
+  final bool practice;
+
+  /// 当前这场转写的是手机播放的声音，不用麦克风。
+  final bool system;
+
+  /// 屏幕上的内容属于哪个功能。
+  SessionKind get kind => practice
+      ? SessionKind.practice
+      : system
+      ? SessionKind.system
+      : SessionKind.meeting;
+
+  /// [error] 是哪个功能的操作引起的。开始失败时内容还是上一场的，两者可能不同。
+  final SessionKind errorKind;
+
   /// null 表示系统默认麦克风。
   final MicDevice? device;
 
@@ -140,29 +175,37 @@ class LiveState {
     bool? translationOnly,
     int? fontIndex,
     MicDevice? Function()? device,
-  }) =>
-      LiveState(
-        status: status ?? this.status,
-        elapsed: elapsed ?? this.elapsed,
-        levels: levels ?? this.levels,
-        sentences: sentences ?? this.sentences,
-        current: current != null ? current() : this.current,
-        held: held != null ? held() : this.held,
-        startedAt: startedAt != null ? startedAt() : this.startedAt,
-        error: error != null ? error() : this.error,
-        needsKey: needsKey ?? this.needsKey,
-        reconnecting: reconnecting ?? this.reconnecting,
-        notice: notice != null ? notice() : this.notice,
-        languageA: languageA ?? this.languageA,
-        languageB: languageB ?? this.languageB,
-        translationOnly: translationOnly ?? this.translationOnly,
-        fontIndex: fontIndex ?? this.fontIndex,
-        device: device != null ? device() : this.device,
-      );
+    bool? practice,
+    bool? system,
+    SessionKind? errorKind,
+  }) => LiveState(
+    status: status ?? this.status,
+    elapsed: elapsed ?? this.elapsed,
+    levels: levels ?? this.levels,
+    sentences: sentences ?? this.sentences,
+    current: current != null ? current() : this.current,
+    held: held != null ? held() : this.held,
+    startedAt: startedAt != null ? startedAt() : this.startedAt,
+    error: error != null ? error() : this.error,
+    needsKey: needsKey ?? this.needsKey,
+    reconnecting: reconnecting ?? this.reconnecting,
+    notice: notice != null ? notice() : this.notice,
+    languageA: languageA ?? this.languageA,
+    languageB: languageB ?? this.languageB,
+    translationOnly: translationOnly ?? this.translationOnly,
+    fontIndex: fontIndex ?? this.fontIndex,
+    device: device != null ? device() : this.device,
+    practice: practice ?? this.practice,
+    system: system ?? this.system,
+    errorKind: errorKind ?? this.errorKind,
+  );
 }
 
 class LiveController extends Notifier<LiveState> {
   late Mic _mic;
+
+  /// 正在使用的声音来源：麦克风或手机播放的声音。
+  late Mic _source;
   late Background _background;
   AppSettings _settings = const AppSettings();
   SpeechSession? _session;
@@ -184,12 +227,16 @@ class LiveController extends Notifier<LiveState> {
   var _epoch = 0;
   var _attempts = 0;
 
+  /// 这场会议的声音保存出过错。后面的内容不再写，免得时间对不上。
+  var _audioBroken = false;
+
   /// 上次发给悬浮窗的字幕。
   List<Caption> _captions = const [];
 
   @override
   LiveState build() {
     _mic = ref.watch(micProvider);
+    _source = _mic;
     _background = ref.watch(backgroundProvider);
     ref.onDispose(() {
       _epoch++;
@@ -222,9 +269,9 @@ class LiveController extends Notifier<LiveState> {
     }
   }
 
-  /// 开始一场新的会议。
-  Future<void> start() async {
-    if (state.status == LiveStatus.idle) await _begin(fresh: true);
+  /// 开始一场新的会议。[practice] 是对话练习，[system] 是转写手机播放的声音。
+  Future<void> start({bool practice = false, bool system = false}) async {
+    if (state.status == LiveStatus.idle) await _begin(fresh: true, practice: practice, system: system);
   }
 
   /// 继续暂停的会议。
@@ -232,23 +279,48 @@ class LiveController extends Notifier<LiveState> {
     if (state.status == LiveStatus.paused) await _begin(fresh: false);
   }
 
-  Future<void> _begin({required bool fresh}) async {
+  Future<void> _begin({required bool fresh, bool practice = false, bool system = false}) async {
     final before = state.status;
-    state = state.copyWith(status: LiveStatus.connecting, error: () => null, needsKey: false, notice: () => null);
+    final previous = (practice: state.practice, system: state.system);
+    var replaced = false;
+    // 会话类型要和“连接中”一起写入，否则授权期间各页面会认错这是哪种会话
+    state = state.copyWith(
+      status: LiveStatus.connecting,
+      practice: fresh ? practice : null,
+      system: fresh ? system : null,
+      errorKind: !fresh
+          ? state.kind
+          : practice
+          ? SessionKind.practice
+          : system
+          ? SessionKind.system
+          : SessionKind.meeting,
+      error: () => null,
+      needsKey: false,
+      notice: () => null,
+    );
     try {
       _settings = await ref.read(settingsStoreProvider).load();
       if (_settings.apiKey.isEmpty) {
         state = state.copyWith(status: before, needsKey: true, error: () => '还没有填写 Soniox Key');
         return;
       }
-      if (!await _mic.hasPermission()) {
-        state = state.copyWith(status: before, error: () => '没有麦克风权限，请在系统设置里允许');
+      final useSystem = state.system;
+      _source = useSystem ? ref.read(systemAudioProvider) : _mic;
+      if (!await _source.hasPermission()) {
+        final message = useSystem ? '没有获得声音采集授权' : '没有麦克风权限，请在系统设置里允许';
+        state = state.copyWith(status: before, error: () => message);
         return;
       }
+      // 正在回放的声音不能被录进去
+      ref.read(playerProvider).stop().ignore();
       final session = await _connect();
       // 连上之后才清掉上一场，连不上时屏幕内容还在
       if (fresh) {
+        replaced = true;
+        _discardEmptyAudio();
         _audioBytes = 0;
+        _audioBroken = false;
         state = state.copyWith(
           sentences: const [],
           current: () => null,
@@ -260,8 +332,8 @@ class LiveController extends Notifier<LiveState> {
       _clearBuffer();
       _attempts = 0;
       _attach(session);
-      final audio = await _mic.start(state.device?.id);
-      _audio = audio.listen(_onAudio, onError: (Object _) => _fail('录音出错'));
+      final audio = await _source.start(useSystem ? null : state.device?.id);
+      _audio = audio.listen(_onAudio, onError: (Object _) => _fail(useSystem ? '手机声音采集已停止' : '录音出错'));
       // 打开麦克风期间服务端可能已经返回错误
       if (state.status == LiveStatus.connecting) {
         state = state.copyWith(status: LiveStatus.listening);
@@ -277,15 +349,18 @@ class LiveController extends Notifier<LiveState> {
       } else {
         await _fail(message, resting: before);
       }
+    } finally {
+      // 新会话没开起来时，屏幕上还是上一场，类型也要还原
+      if (fresh && !replaced) state = state.copyWith(practice: previous.practice, system: previous.system);
     }
   }
 
   Future<SpeechSession> _connect() => ref.read(sessionConnectorProvider)(
-        apiKey: _settings.apiKey,
-        region: _settings.region,
-        languageA: state.languageA,
-        languageB: state.languageB,
-      );
+    apiKey: _settings.apiKey,
+    region: _settings.region,
+    languageA: state.languageA,
+    languageB: state.languageB,
+  );
 
   /// 接上一个新连接，并把缓存的声音补发过去。
   void _attach(SpeechSession session) {
@@ -334,17 +409,19 @@ class LiveController extends Notifier<LiveState> {
     }
     state = state.copyWith(status: LiveStatus.idle, error: () => null);
     _persist();
+    _discardEmptyAudio();
     await _keepAlive(false);
   }
 
   /// 停止录音，等剩下的识别结果。
   Future<void> _drain() async {
     state = state.copyWith(status: LiveStatus.stopping, levels: const []);
+    ref.read(speechProvider.notifier).stop();
     _retry?.cancel();
     // 断线中停止时，先记住说到一半的内容所在的旧连接
     final interrupted = state.reconnecting ? _transcript : null;
     try {
-      await _mic.stop();
+      await _source.stop();
       await _audio?.cancel();
       _audio = null;
       // 正在重连时再试最后一次，把缓存的声音识别掉
@@ -374,7 +451,9 @@ class LiveController extends Notifier<LiveState> {
   }
 
   void _onAudio(Uint8List chunk) {
-    final copy = Uint8List.fromList(chunk);
+    final heard = Uint8List.fromList(chunk);
+    // 正在朗读译文时送静音，免得朗读声又被识别翻译一遍
+    final copy = ref.read(speechProvider).muting ? Uint8List(heard.length) : heard;
     _buffer.add(_Chunk(_audioBytes, copy, DateTime.now().subtract(_duration(copy.length))));
     _bufferBytes += copy.length;
     _audioBytes += copy.length;
@@ -387,11 +466,27 @@ class LiveController extends Notifier<LiveState> {
       _bufferBytes -= _buffer.removeFirst().bytes.length;
     }
     _session?.sendAudio(copy);
-    final levels = [...state.levels, pcmLevel(copy)];
+    _saveAudio(heard);
+    final levels = [...state.levels, pcmLevel(heard)];
     state = state.copyWith(
       elapsed: _duration(_audioBytes),
       levels: levels.length > levelCount ? levels.sublist(levels.length - levelCount) : levels,
     );
+  }
+
+  void _saveAudio(Uint8List chunk) {
+    final id = state.recordId;
+    if (id == null || _audioBroken) return;
+    ref.read(audioStoreProvider).append(id, chunk).catchError((Object _) {
+      _audioBroken = true;
+      if (ref.mounted) state = state.copyWith(notice: () => '录音保存失败，之后的内容无法回放');
+    }).ignore();
+  }
+
+  /// 没有任何内容的会议不会进记录列表，它的声音也不用留。
+  void _discardEmptyAudio() {
+    final id = state.recordId;
+    if (id != null && state.sentences.isEmpty) ref.read(audioStoreProvider).delete(id).ignore();
   }
 
   Duration _duration(int bytes) => Duration(milliseconds: bytes * 1000 ~/ (sampleRate * 2));
@@ -443,11 +538,7 @@ class LiveController extends Notifier<LiveState> {
     _epoch++;
     _closeSession().ignore();
     _transcript.dropPending();
-    state = state.copyWith(
-      reconnecting: true,
-      current: () => _transcript.current,
-      notice: () => '网络中断，正在重连，声音已缓存',
-    );
+    state = state.copyWith(reconnecting: true, current: () => _transcript.current, notice: () => '网络中断，正在重连，声音已缓存');
     _scheduleReconnect();
   }
 
@@ -487,7 +578,12 @@ class LiveController extends Notifier<LiveState> {
     );
     if (done.isNotEmpty) _persist();
     for (final sentence in done) {
-      _correct(sentence, state.languageA, state.languageB).ignore();
+      // 只在正常同传时朗读，练习和收尾时不出声
+      if (state.status == LiveStatus.listening && !state.practice && !state.system) {
+        final target = _target(sentence, state.languageA, state.languageB);
+        ref.read(speechProvider.notifier).say(sentence.translation, target).ignore();
+      }
+      _enrich(sentence, state.languageA, state.languageB).ignore();
     }
   }
 
@@ -497,46 +593,102 @@ class LiveController extends Notifier<LiveState> {
     if (id == null || state.sentences.isEmpty) return;
     ref
         .read(recordsProvider.notifier)
-        .saveTranscript(id: id, startedAt: state.startedAt!, duration: state.elapsed, sentences: state.sentences)
+        .saveTranscript(
+          id: id,
+          startedAt: state.startedAt!,
+          duration: state.elapsed,
+          sentences: state.sentences,
+          practice: state.practice,
+          system: state.system,
+        )
         .catchError((Object _) {
-      if (ref.mounted) state = state.copyWith(notice: () => '保存记录失败，请及时导出');
-    }).ignore();
+          if (ref.mounted) state = state.copyWith(notice: () => '保存记录失败，请及时导出');
+        })
+        .ignore();
+  }
+
+  /// 一句话定稿后交给大模型：先校对，再标注口语和语法。
+  Future<void> _enrich(Sentence sentence, String languageA, String languageB) async {
+    // 练习时不校对：校对可能把学习者说错的地方改掉
+    final corrected = state.practice ? sentence : await _correct(sentence, languageA, languageB);
+    if (corrected != null) await _annotate(corrected, languageA, languageB);
   }
 
   /// 用大模型校对一句的原文和译文。任何失败都保留原内容。
-  Future<void> _correct(Sentence sentence, String languageA, String languageB) async {
-    if (sentence.original.isEmpty || sentence.translation.isEmpty) return;
+  /// 返回这句话现在的版本；已经被清掉时返回 null。
+  Future<Sentence?> _correct(Sentence sentence, String languageA, String languageB) async {
+    if (sentence.original.isEmpty || sentence.translation.isEmpty) return sentence;
     try {
       final settings = await ref.read(settingsStoreProvider).load();
-      if (!ref.mounted || !settings.correction) return;
+      if (!ref.mounted) return null;
+      if (!settings.correction) return sentence;
       if (!settings.llmReady) {
         state = state.copyWith(notice: () => '翻译校对未生效：还没有填写大模型接口');
-        return;
+        return sentence;
       }
       final index = state.sentences.indexOf(sentence);
-      if (index < 0) return;
+      if (index < 0) return null;
       final request = correctionRequest(
         settings,
         sentence: sentence,
         context: state.sentences.sublist(index > 5 ? index - 5 : 0, index),
-        targetLanguage: sentence.language == languageB ? languageA : languageB,
+        targetLanguage: _target(sentence, languageA, languageB),
       );
       final reply = await ref.read(llmClientProvider).stream(settings, request).join();
-      if (!ref.mounted) return;
+      if (!ref.mounted) return null;
       final result = parseCorrection(reply, sentence);
-      final sentences = [...state.sentences];
-      final at = sentences.indexOf(sentence);
-      if (at < 0) return; // 期间内容被清空
+      var current = sentence;
       if (result.original != sentence.original || result.translation != sentence.translation) {
-        sentences[at] = sentence.withCorrection(original: result.original, translation: result.translation);
+        current = sentence.withCorrection(original: result.original, translation: result.translation);
       }
-      state = state.copyWith(sentences: sentences, notice: () => null);
-      _persist();
+      if (!_replace(sentence, current)) return null; // 期间内容被清空
+      return current;
+    } catch (e) {
+      if (!ref.mounted) return null;
+      final reason = e is LlmException ? e.message : '未知错误';
+      state = state.copyWith(notice: () => '翻译校对失败，已保留原内容：$reason');
+      return sentence;
+    }
+  }
+
+  /// 给这句话里的日语（原文或译文）加标注。
+  Future<void> _annotate(Sentence sentence, String languageA, String languageB) async {
+    final japanese = sentence.language == 'ja'
+        ? sentence.original
+        : _target(sentence, languageA, languageB) == 'ja'
+        ? sentence.translation
+        : '';
+    if (japanese.isEmpty) return;
+    try {
+      final settings = await ref.read(settingsStoreProvider).load();
+      if (!ref.mounted || !settings.annotate) return;
+      if (!settings.llmReady) {
+        state = state.copyWith(notice: () => '口语语法标注未生效：还没有填写大模型接口');
+        return;
+      }
+      final reply = await ref.read(llmClientProvider).stream(settings, notesRequest(settings, japanese)).join();
+      if (!ref.mounted) return;
+      final notes = parseNotes(reply, japanese);
+      if (notes.isNotEmpty) _replace(sentence, sentence.withNotes(notes));
     } catch (e) {
       if (!ref.mounted) return;
       final reason = e is LlmException ? e.message : '未知错误';
-      state = state.copyWith(notice: () => '翻译校对失败，已保留原内容：$reason');
+      state = state.copyWith(notice: () => '口语语法标注失败：$reason');
     }
+  }
+
+  String _target(Sentence sentence, String languageA, String languageB) =>
+      sentence.language == languageB ? languageA : languageB;
+
+  /// 用 [next] 换掉列表里的 [sentence] 并保存。找不到时返回 false。
+  bool _replace(Sentence sentence, Sentence next) {
+    final sentences = [...state.sentences];
+    final at = sentences.indexOf(sentence);
+    if (at < 0) return false;
+    sentences[at] = next;
+    state = state.copyWith(sentences: sentences, notice: () => null);
+    _persist();
+    return true;
   }
 
   void _completeFinished() {
@@ -553,6 +705,7 @@ class LiveController extends Notifier<LiveState> {
     }
     _epoch++;
     _retry?.cancel();
+    ref.read(speechProvider.notifier).stop();
     final remaining = _transcript.flush();
     _transcript = SonioxTranscript();
     _completeFinished();
@@ -577,7 +730,7 @@ class LiveController extends Notifier<LiveState> {
     _audio = null;
     try {
       if (audio != null) {
-        await _mic.stop();
+        await _source.stop();
         await audio.cancel();
       }
     } catch (_) {
@@ -624,6 +777,8 @@ class LiveController extends Notifier<LiveState> {
       current: () => null,
       held: () => null,
       startedAt: () => null,
+      practice: false,
+      system: false,
       elapsed: Duration.zero,
       error: () => null,
       notice: () => null,

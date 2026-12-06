@@ -1,12 +1,14 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:shadcn_flutter/shadcn_flutter.dart' as shad;
 
 import 'live_controller.dart';
 import '../../core/audio/mic.dart';
+import '../../core/theme.dart';
 
 /// 选择互译的两种语言。
 void showLanguageSheet(BuildContext context) {
-  showModalBottomSheet<void>(context: context, showDragHandle: true, builder: (_) => const _LanguageSheet());
+  showGlassSheet<void>(context, (_) => const _LanguageSheet());
 }
 
 class _LanguageSheet extends ConsumerWidget {
@@ -17,17 +19,26 @@ class _LanguageSheet extends ConsumerWidget {
     final state = ref.watch(liveProvider);
     final controller = ref.read(liveProvider.notifier);
 
-    Widget picker(String value, ValueChanged<String> onChanged) => Expanded(
-          child: DropdownButton<String>(
-            isExpanded: true,
-            value: value,
-            items: [
-              for (final entry in languages.entries)
-                DropdownMenuItem(value: entry.key, child: Text('${entry.value} (${entry.key})')),
-            ],
-            onChanged: (v) => onChanged(v!),
+    Widget picker(String value, ValueChanged<String> onChanged) {
+      Text label(String code) => Text('${languages[code]} ($code)', maxLines: 1, overflow: TextOverflow.ellipsis);
+      return Expanded(
+        child: shad.Select<String>(
+          value: value,
+          // 手机上也在原地展开
+          adaptiveOverlay: false,
+          popupConstraints: const BoxConstraints(maxHeight: 320),
+          onChanged: (v) {
+            if (v != null) onChanged(v);
+          },
+          itemBuilder: (_, code) => label(code),
+          popup: (_) => shad.SelectPopup<String>(
+            items: shad.SelectItemList(
+              children: [for (final code in languages.keys) shad.SelectItemButton(value: code, child: label(code))],
+            ),
           ),
-        );
+        ),
+      );
+    }
 
     return SafeArea(
       child: Padding(
@@ -41,12 +52,14 @@ class _LanguageSheet extends ConsumerWidget {
             Row(
               children: [
                 picker(state.languageA, (v) => controller.setLanguages(v, state.languageB)),
-                IconButton(
+                const SizedBox(width: 6),
+                AppIconButton(
                   key: const Key('swap_languages'),
                   tooltip: '互换',
                   onPressed: controller.swapLanguages,
-                  icon: const Icon(Icons.swap_horiz_rounded),
+                  icon: Icons.swap_horiz_rounded,
                 ),
+                const SizedBox(width: 6),
                 picker(state.languageB, (v) => controller.setLanguages(state.languageA, v)),
               ],
             ),
@@ -69,24 +82,21 @@ Future<void> showMicSheet(BuildContext context, WidgetRef ref) async {
   }
   if (!context.mounted) return;
   final selected = ref.read(liveProvider).device?.id;
-  await showModalBottomSheet<void>(
-    context: context,
-    showDragHandle: true,
-    builder: (sheetContext) {
-      Widget option(String label, MicDevice? device) => ListTile(
-            title: Text(label),
-            trailing: device?.id == selected ? const Icon(Icons.check_rounded) : null,
-            onTap: () {
-              ref.read(liveProvider.notifier).selectDevice(device);
-              Navigator.pop(sheetContext);
-            },
-          );
-      return SafeArea(
-        child: ListView(
-          shrinkWrap: true,
-          children: [option('系统默认麦克风', null), for (final d in devices) option(d.label, d)],
-        ),
-      );
-    },
-  );
+  await showGlassSheet<void>(context, (sheetContext) {
+    Widget option(String label, MicDevice? device) => SheetOption(
+      label: label,
+      selected: device?.id == selected,
+      onPressed: () {
+        ref.read(liveProvider.notifier).selectDevice(device);
+        Navigator.pop(sheetContext);
+      },
+    );
+    return SafeArea(
+      child: ListView(
+        shrinkWrap: true,
+        padding: const EdgeInsets.fromLTRB(12, 0, 12, 16),
+        children: [option('系统默认麦克风', null), for (final d in devices) option(d.label, d)],
+      ),
+    );
+  });
 }

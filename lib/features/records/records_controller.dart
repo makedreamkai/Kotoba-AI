@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/audio/audio_store.dart';
 import '../../core/records/meeting_record.dart';
 import '../../core/soniox/soniox_transcript.dart';
 
@@ -33,9 +34,19 @@ class RecordsController extends Notifier<List<MeetingRecord>> {
     required DateTime startedAt,
     required Duration duration,
     required List<Sentence> sentences,
+    bool practice = false,
+    bool system = false,
   }) {
-    final record = _find(id)?.copyWith(duration: duration, sentences: sentences) ??
-        MeetingRecord(id: id, startedAt: startedAt, duration: duration, sentences: sentences);
+    final record =
+        _find(id)?.copyWith(duration: duration, sentences: sentences) ??
+        MeetingRecord(
+          id: id,
+          startedAt: startedAt,
+          duration: duration,
+          sentences: sentences,
+          practice: practice,
+          system: system,
+        );
     return _put(record);
   }
 
@@ -51,9 +62,19 @@ class RecordsController extends Notifier<List<MeetingRecord>> {
     return _put(record.copyWith(phrases: phrases));
   }
 
+  Future<void> saveReview(String id, String review) {
+    final record = _find(id);
+    if (record == null) return Future.value();
+    return _put(record.copyWith(review: review));
+  }
+
   Future<void> delete(String id) {
     state = [...state.where((r) => r.id != id)];
-    return _enqueue(() => _store.delete(id));
+    final audio = ref.read(audioStoreProvider);
+    return _enqueue(() async {
+      await _store.delete(id);
+      await audio.delete(id);
+    });
   }
 
   Future<void> _put(MeetingRecord record) {

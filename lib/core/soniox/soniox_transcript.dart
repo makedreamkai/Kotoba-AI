@@ -1,3 +1,15 @@
+/// 句子里值得注意的口语说法或语法点。
+class SentenceNote {
+  const SentenceNote({required this.kind, required this.text, required this.explanation});
+
+  /// '口语' 或 '语法'。
+  final String kind;
+
+  /// 句子里的原样片段。
+  final String text;
+  final String explanation;
+}
+
 class Sentence {
   const Sentence({
     required this.language,
@@ -7,7 +19,9 @@ class Sentence {
     this.recognized = '',
     this.speaker = '',
     this.start,
+    this.end,
     this.at,
+    this.notes = const [],
   });
 
   /// 原文语言代码，可能为空。
@@ -27,8 +41,26 @@ class Sentence {
   /// 这句话开始于录音的哪个时间点。
   final Duration? start;
 
+  /// 这句话在录音里结束的时间点。
+  final Duration? end;
+
   /// 说这句话时的时间。
   final DateTime? at;
+
+  final List<SentenceNote> notes;
+
+  Sentence withNotes(List<SentenceNote> notes) => Sentence(
+    language: language,
+    original: original,
+    translation: translation,
+    corrected: corrected,
+    recognized: recognized,
+    speaker: speaker,
+    start: start,
+    end: end,
+    at: at,
+    notes: notes,
+  );
 
   String get clockLabel {
     final time = at;
@@ -48,15 +80,17 @@ class Sentence {
 
   /// 校对后的版本。
   Sentence withCorrection({required String original, required String translation}) => Sentence(
-        language: language,
-        original: original,
-        translation: translation,
-        corrected: true,
-        recognized: original == this.original ? recognized : this.original,
-        speaker: speaker,
-        start: start,
-        at: at,
-      );
+    language: language,
+    original: original,
+    translation: translation,
+    corrected: true,
+    recognized: original == this.original ? recognized : this.original,
+    speaker: speaker,
+    start: start,
+    end: end,
+    at: at,
+    notes: notes,
+  );
 }
 
 class SonioxException implements Exception {
@@ -78,6 +112,7 @@ class _Segment {
   String original = '';
   String translation = '';
   int? startMs;
+  int? endMs;
 
   /// 没有时间戳时用收到第一个字的时间。
   DateTime? firstSeen;
@@ -87,6 +122,7 @@ class _Segment {
     if (speaker.isEmpty) speaker = token['speaker'] as String? ?? '';
     if (language.isEmpty) language = token['language'] as String? ?? '';
     startMs ??= (token['start_ms'] as num?)?.toInt();
+    endMs = (token['end_ms'] as num?)?.toInt() ?? endMs;
   }
 }
 
@@ -134,11 +170,13 @@ class SonioxTranscript {
     String or(String a, String? b) => a.isNotEmpty ? a : b ?? '';
     final startMs = segment.startMs ?? pending?.startMs;
     final time = startMs == null ? null : Duration(milliseconds: startMs);
+    final endMs = pending?.endMs ?? segment.endMs;
     final number = int.tryParse(or(segment.speaker, pending?.speaker));
     return Sentence(
       language: or(segment.language, pending?.language),
       speaker: number == null ? or(segment.speaker, pending?.speaker) : '${number + speakerBase}',
       start: time == null ? null : offset + time,
+      end: endMs == null ? null : offset + Duration(milliseconds: endMs),
       at: time == null || clock == null ? segment.firstSeen ?? pending?.firstSeen : clock!.add(time),
       original: original,
       translation: translation,

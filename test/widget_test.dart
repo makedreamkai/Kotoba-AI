@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:shadcn_flutter/shadcn_flutter.dart' as shad;
 
 import 'package:kotoba_ai/app.dart';
 
@@ -14,6 +15,12 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(ProviderScope(overrides: fakes.overrides, child: const KotobaApp()));
+  }
+
+  /// 等顶部轻提示自己消失，它的定时器不能留到测试结束。
+  Future<void> dismissToasts(WidgetTester tester) async {
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
   }
 
   testWidgets('首页显示名称、计时、语言对和开始按钮', (tester) async {
@@ -77,7 +84,7 @@ void main() {
     await tester.pump();
     await tester.tap(find.byKey(const Key('stop_button')));
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(FilledButton, '结束'));
+    await tester.tap(find.widgetWithText(shad.PrimaryButton, '结束'));
     // 取消音频订阅要靠真实事件循环推进，虚拟时钟里走不完
     for (var i = 0; i < 5; i++) {
       await tester.runAsync(() => Future<void>.delayed(Duration.zero));
@@ -144,6 +151,7 @@ void main() {
     await tester.tap(find.byTooltip('关闭'));
     await tester.pumpAndSettle();
     expect(find.text('Kotoba-AI'), findsOneWidget);
+    await dismissToasts(tester);
   });
 
   testWidgets('记录列表可以打开历史记录，确认后删除', (tester) async {
@@ -168,7 +176,7 @@ void main() {
     await tester.tap(find.byTooltip('删除'));
     await tester.pumpAndSettle();
     expect(fakes.records.saved, isNotEmpty);
-    await tester.tap(find.widgetWithText(FilledButton, '删除'));
+    await tester.tap(find.widgetWithText(shad.DestructiveButton, '删除'));
     await tester.pumpAndSettle();
 
     expect(fakes.records.saved, isEmpty);
@@ -202,6 +210,7 @@ void main() {
     final (name, content) = fakes.shared.last;
     expect(name, allOf(startsWith('实用日语-'), endsWith('.pdf')));
     expect(content, allOf(startsWith('PDF:# 实用日语'), contains('リリースする')));
+    await dismissToasts(tester);
   });
 
   testWidgets('没有日语对话时不能提取', (tester) async {
@@ -213,7 +222,7 @@ void main() {
     await tester.pump();
     await tester.tap(find.byKey(const Key('stop_button')));
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(FilledButton, '结束'));
+    await tester.tap(find.widgetWithText(shad.PrimaryButton, '结束'));
     for (var i = 0; i < 5; i++) {
       await tester.runAsync(() => Future<void>.delayed(Duration.zero));
       await tester.pump();
@@ -224,7 +233,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('这条记录里没有日语对话'), findsOneWidget);
-    expect(tester.widget<FilledButton>(find.widgetWithText(FilledButton, '开始提取')).onPressed, isNull);
+    expect(tester.widget<shad.PrimaryButton>(find.widgetWithText(shad.PrimaryButton, '开始提取')).onPressed, isNull);
   });
 
   testWidgets('原文被修正时可以点开看识别结果', (tester) async {
@@ -286,7 +295,7 @@ void main() {
 
     await tester.tap(find.byKey(const Key('stop_button')));
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(FilledButton, '结束'));
+    await tester.tap(find.widgetWithText(shad.PrimaryButton, '结束'));
     await settle(tester);
     expect(find.text('会议记录'), findsOneWidget);
   });
@@ -377,5 +386,51 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('zh ⇄ ja'), findsOneWidget);
+  });
+
+  /// 下拉列表展开时会一直跟随定位、不停刷帧，不能用 pumpAndSettle。
+  Future<void> pumpPopup(WidgetTester tester) async {
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+  }
+
+  testWidgets('语言选择器可以换语言', (tester) async {
+    await pumpApp(tester, Fakes());
+
+    await tester.tap(find.text('ja ⇄ zh'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('中文 (zh)'));
+    await pumpPopup(tester);
+    await tester.tap(find.text('英语 (en)'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('ja ⇄ en'), findsOneWidget);
+  });
+
+  testWidgets('更多菜单可以打开设置', (tester) async {
+    await pumpApp(tester, Fakes());
+
+    await tester.tap(find.byTooltip('更多'));
+    await tester.pumpAndSettle();
+    expect(find.text('开始新会议'), findsOneWidget);
+    await tester.tap(find.text('设置'));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('api_key_field')), findsOneWidget);
+    expect(find.text('开始新会议'), findsNothing);
+  });
+
+  testWidgets('纪要语言可以在记录页选择', (tester) async {
+    final fakes = Fakes(settings: llmSettings)..llm.reply = (_) => Stream.value('## 摘要');
+    await pumpApp(tester, fakes);
+    await recordOneSentence(tester, fakes);
+
+    await tester.tap(find.byTooltip('纪要语言'));
+    await pumpPopup(tester);
+    await tester.tap(find.text('🇯🇵 日语'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('🇯🇵 日语'), findsOneWidget);
   });
 }

@@ -16,6 +16,9 @@ class MeetingRecord {
     this.minutes = '',
     this.minutesLanguage = 'zh',
     this.phrases = '',
+    this.practice = false,
+    this.review = '',
+    this.system = false,
   });
 
   final String id;
@@ -26,12 +29,23 @@ class MeetingRecord {
   final String minutesLanguage;
   final String phrases;
 
+  /// 是不是对话练习。
+  final bool practice;
+
+  /// 对练习对话的批改。
+  final String review;
+
+  /// 是不是转写的手机播放声音。
+  final bool system;
+
   /// 用第一句话当标题。
   String get title {
     if (sentences.isEmpty) return '空白记录';
     final first = sentences.first;
     final text = first.translation.isNotEmpty ? first.translation : first.original;
-    return text.length > 24 ? '${text.substring(0, 24)}…' : text;
+    final title = text.length > 24 ? '${text.substring(0, 24)}…' : text;
+    if (practice) return '练习 · $title';
+    return system ? '手机声音 · $title' : title;
   }
 
   MeetingRecord copyWith({
@@ -40,60 +54,83 @@ class MeetingRecord {
     String? minutes,
     String? minutesLanguage,
     String? phrases,
-  }) =>
-      MeetingRecord(
-        id: id,
-        startedAt: startedAt,
-        duration: duration ?? this.duration,
-        sentences: sentences ?? this.sentences,
-        minutes: minutes ?? this.minutes,
-        minutesLanguage: minutesLanguage ?? this.minutesLanguage,
-        phrases: phrases ?? this.phrases,
-      );
+    String? review,
+  }) => MeetingRecord(
+    id: id,
+    startedAt: startedAt,
+    duration: duration ?? this.duration,
+    sentences: sentences ?? this.sentences,
+    minutes: minutes ?? this.minutes,
+    minutesLanguage: minutesLanguage ?? this.minutesLanguage,
+    phrases: phrases ?? this.phrases,
+    practice: practice,
+    review: review ?? this.review,
+    system: system,
+  );
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'startedAt': startedAt.toIso8601String(),
-        'durationMs': duration.inMilliseconds,
-        'sentences': [
-          for (final s in sentences)
-            {
-              'language': s.language,
-              'original': s.original,
-              'translation': s.translation,
-              'corrected': s.corrected,
-              'recognized': s.recognized,
-              'speaker': s.speaker,
-              'startMs': s.start?.inMilliseconds,
-              'at': s.at?.toIso8601String(),
-            },
-        ],
-        'minutes': minutes,
-        'minutesLanguage': minutesLanguage,
-        'phrases': phrases,
-      };
+    'id': id,
+    'startedAt': startedAt.toIso8601String(),
+    'durationMs': duration.inMilliseconds,
+    'sentences': [
+      for (final s in sentences)
+        {
+          'language': s.language,
+          'original': s.original,
+          'translation': s.translation,
+          'corrected': s.corrected,
+          'recognized': s.recognized,
+          'speaker': s.speaker,
+          'startMs': s.start?.inMilliseconds,
+          'endMs': s.end?.inMilliseconds,
+          'at': s.at?.toIso8601String(),
+          if (s.notes.isNotEmpty)
+            'notes': [
+              for (final n in s.notes) {'kind': n.kind, 'text': n.text, 'explanation': n.explanation},
+            ],
+        },
+    ],
+    'minutes': minutes,
+    'minutesLanguage': minutesLanguage,
+    'phrases': phrases,
+    'practice': practice,
+    'review': review,
+    'system': system,
+  };
 
   factory MeetingRecord.fromJson(Map<String, dynamic> json) => MeetingRecord(
-        id: json['id'] as String,
-        startedAt: DateTime.parse(json['startedAt'] as String),
-        duration: Duration(milliseconds: json['durationMs'] as int),
-        sentences: [
-          for (final s in (json['sentences'] as List).cast<Map<String, dynamic>>())
-            Sentence(
-              language: s['language'] as String,
-              original: s['original'] as String,
-              translation: s['translation'] as String,
-              corrected: s['corrected'] as bool? ?? false,
-              recognized: s['recognized'] as String? ?? '',
-              speaker: s['speaker'] as String? ?? '',
-              start: s['startMs'] == null ? null : Duration(milliseconds: s['startMs'] as int),
-              at: s['at'] == null ? null : DateTime.parse(s['at'] as String),
-            ),
-        ],
-        minutes: json['minutes'] as String? ?? '',
-        minutesLanguage: json['minutesLanguage'] as String? ?? 'zh',
-        phrases: json['phrases'] as String? ?? '',
-      );
+    id: json['id'] as String,
+    startedAt: DateTime.parse(json['startedAt'] as String),
+    duration: Duration(milliseconds: json['durationMs'] as int),
+    sentences: [
+      for (final s in (json['sentences'] as List).cast<Map<String, dynamic>>())
+        Sentence(
+          language: s['language'] as String,
+          original: s['original'] as String,
+          translation: s['translation'] as String,
+          corrected: s['corrected'] as bool? ?? false,
+          recognized: s['recognized'] as String? ?? '',
+          speaker: s['speaker'] as String? ?? '',
+          start: s['startMs'] == null ? null : Duration(milliseconds: s['startMs'] as int),
+          end: s['endMs'] == null ? null : Duration(milliseconds: s['endMs'] as int),
+          at: s['at'] == null ? null : DateTime.parse(s['at'] as String),
+          notes: [
+            for (final n in (s['notes'] as List? ?? const []).cast<Map<String, dynamic>>())
+              SentenceNote(
+                kind: n['kind'] as String,
+                text: n['text'] as String,
+                explanation: n['explanation'] as String,
+              ),
+          ],
+        ),
+    ],
+    minutes: json['minutes'] as String? ?? '',
+    minutesLanguage: json['minutesLanguage'] as String? ?? 'zh',
+    phrases: json['phrases'] as String? ?? '',
+    practice: json['practice'] as bool? ?? false,
+    review: json['review'] as String? ?? '',
+    system: json['system'] as bool? ?? false,
+  );
 }
 
 abstract class RecordStore {

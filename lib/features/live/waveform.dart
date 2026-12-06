@@ -2,7 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme.dart';
 
-/// 计时下方的声纹刻度：中间橙色指针，左侧是最近的音量。
+/// 声纹刻度：中间是指针，左侧是最近的音量。
 class Waveform extends StatelessWidget {
   const Waveform({super.key, required this.levels, required this.height});
 
@@ -11,10 +11,10 @@ class Waveform extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => SizedBox(
-        height: height,
-        width: double.infinity,
-        child: CustomPaint(painter: _WaveformPainter(levels)),
-      );
+    height: height,
+    width: double.infinity,
+    child: CustomPaint(painter: _WaveformPainter(levels)),
+  );
 }
 
 class _WaveformPainter extends CustomPainter {
@@ -51,31 +51,4 @@ class _WaveformPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_WaveformPainter old) => old.levels != levels;
-}
-
-/// 麦克风按钮下方的一排音量格。
-class LevelBar extends StatelessWidget {
-  const LevelBar({super.key, required this.level});
-
-  final double level;
-
-  @override
-  Widget build(BuildContext context) {
-    const count = 18;
-    final lit = (level * count).round();
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      children: [
-        for (var i = 0; i < count; i++)
-          Container(
-            width: 3,
-            height: 13,
-            decoration: BoxDecoration(
-              color: i < lit ? AppColors.go : AppColors.tick,
-              borderRadius: BorderRadius.circular(2),
-            ),
-          ),
-      ],
-    );
-  }
 }
