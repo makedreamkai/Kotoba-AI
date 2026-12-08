@@ -22,6 +22,7 @@ typedef SessionConnector = Future<SpeechSession> Function({
   required String region,
   required String languageA,
   required String languageB,
+  Map<String, dynamic>? context,
 });
 
 class SonioxSession implements SpeechSession {
@@ -34,6 +35,7 @@ class SonioxSession implements SpeechSession {
     required String region,
     required String languageA,
     required String languageB,
+    Map<String, dynamic>? context,
   }) async {
     final pending = WebSocket.connect(
       sonioxUri(region).toString(),
@@ -49,7 +51,7 @@ class SonioxSession implements SpeechSession {
     );
     // 网络悄悄断掉时靠心跳发现
     socket.pingInterval = const Duration(seconds: 5);
-    socket.add(jsonEncode(sonioxConfig(languageA, languageB)));
+    socket.add(jsonEncode(sonioxConfig(languageA, languageB, context)));
     return SonioxSession._(socket);
   }
 

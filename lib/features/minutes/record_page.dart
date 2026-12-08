@@ -10,12 +10,16 @@ import '../../core/records/meeting_record.dart';
 import '../../core/theme.dart';
 import '../live/live_controller.dart';
 import '../live/transcript_view.dart';
+import '../knowledge/knowledge_page.dart';
+import '../knowledge/speaker_sheet.dart';
 import '../phrases/phrases_controller.dart';
 import '../practice/review_controller.dart';
 import '../records/playback_controller.dart';
 import '../records/records_controller.dart';
 import '../records/records_page.dart';
 import '../settings/settings_page.dart';
+import '../study/study_page.dart';
+import '../vocabulary/vocabulary_controller.dart';
 import 'markdown_view.dart';
 import 'minutes_controller.dart';
 
@@ -104,7 +108,7 @@ class _RecordPageState extends ConsumerState<RecordPage> {
                         : switch (tab) {
                             _Tab.transcript => _TranscriptTab(record),
                             _Tab.minutes => _MinutesTab(record),
-                            _Tab.phrases => _PhrasesTab(record),
+                            _Tab.phrases => _StudyTab(record),
                             _Tab.review => _ReviewTab(record),
                           },
                   ),
@@ -215,16 +219,20 @@ class _TranscriptTab extends ConsumerWidget {
             ),
           ),
           AppIconButton(
+            tooltip: '字幕学习',
+            onPressed: sentences.isEmpty
+                ? null
+                : () => Navigator.of(
+                    context,
+                  ).push(MaterialPageRoute<void>(builder: (_) => StudyPage(recordId: record.id))),
+            icon: Icons.closed_caption_rounded,
+          ),
+          AppIconButton(
             tooltip: '导出聊天记录',
             onPressed: sentences.isEmpty
                 ? null
                 : () => showExportSheet(context, ref, title: '聊天记录', markdown: (_) => chat()),
             icon: Icons.download_rounded,
-          ),
-          AppIconButton(
-            tooltip: '复制聊天记录',
-            onPressed: sentences.isEmpty ? null : () => _copy(context, chat()),
-            icon: Icons.copy_rounded,
           ),
         ]),
         if (mine && playback.message != null)
@@ -241,6 +249,14 @@ class _TranscriptTab extends ConsumerWidget {
             fontSize: fontSizes[fontIndex],
             playing: mine ? playback.index : null,
             onPlay: (index) => ref.read(playbackProvider.notifier).toggle(record, index),
+            onCopy: (text) => _copy(context, text),
+            onRename: (sentence) => renameSpeaker(context, ref, sentence, (name) {
+              // 还是屏幕上这场会议时要走 live，否则它下次保存会把名字盖掉
+              final live = ref.read(liveProvider);
+              live.recordId == record.id
+                  ? ref.read(liveProvider.notifier).renameSpeaker(sentence.speaker, name)
+                  : ref.read(recordsProvider.notifier).renameSpeaker(record.id, sentence.speaker, name).ignore();
+            }),
           ),
         ),
       ],
@@ -342,6 +358,105 @@ class _MinutesTab extends ConsumerWidget {
                   title: 'AI自动总结会议纪要',
                   action: '开始总结',
                   onStart: sentences.isEmpty ? null : generate,
+                ),
+        ),
+      ],
+    );
+  }
+}
+
+/// 学习内容：表达讲解和难点词汇两个版本。
+class _StudyTab extends StatefulWidget {
+  const _StudyTab(this.record);
+
+  final MeetingRecord record;
+
+  @override
+  State<_StudyTab> createState() => _StudyTabState();
+}
+
+class _StudyTabState extends State<_StudyTab> {
+  var _index = 0;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    children: [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+        child: shad.Tabs(
+          expand: true,
+          index: _index,
+          onChanged: (i) => setState(() => _index = i),
+          children: const [
+            shad.TabItem(child: Text('表达讲解')),
+            shad.TabItem(child: Text('难点词汇')),
+          ],
+        ),
+      ),
+      Expanded(child: _index == 0 ? _PhrasesTab(widget.record) : _VocabularyTab(widget.record)),
+    ],
+  );
+}
+
+class _VocabularyTab extends ConsumerWidget {
+  const _VocabularyTab(this.record);
+
+  final MeetingRecord record;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final sentences = record.sentences;
+    final hasJapanese = sentences.any((s) => s.language == 'ja' && s.original.isNotEmpty);
+    final state = ref.watch(vocabularyProvider);
+    final controller = ref.read(vocabularyProvider.notifier);
+    final active = state.recordId == record.id;
+    final generating = active && state.generating;
+    final error = active ? state.error : null;
+    final text = active && (state.generating || state.text.isNotEmpty) ? state.text : record.vocabulary;
+    final ready = !generating && error == null && text.isNotEmpty;
+    String markdown() => exportVocabulary(text, date: record.startedAt);
+    void generate() => controller.generate(record.id, sentences);
+
+    return Column(
+      children: [
+        _cardHeader([
+          const Icon(Icons.abc_rounded, color: AppColors.accent, size: 24),
+          const SizedBox(width: 6),
+          const Expanded(
+            child: Text('难点词汇', style: TextStyle(fontWeight: FontWeight.w700)),
+          ),
+          if (ready) ...[
+            AppIconButton(
+              tooltip: '存入知识库',
+              onPressed: () => Navigator.of(
+                context,
+              ).push(MaterialPageRoute<void>(builder: (_) => KnowledgePage(material: text))),
+              icon: Icons.library_add_rounded,
+            ),
+            AppIconButton(
+              tooltip: '导出难点词汇',
+              onPressed: () => showExportSheet(context, ref, title: '难点词汇', markdown: (_) => markdown()),
+              icon: Icons.download_rounded,
+            ),
+            AppIconButton(tooltip: '复制难点词汇', onPressed: () => _copy(context, markdown()), icon: Icons.copy_rounded),
+          ],
+        ]),
+        Expanded(
+          child: generating || error != null || text.isNotEmpty
+              ? _Result(
+                  text: text,
+                  progress: '正在整理难点词汇…',
+                  generating: generating,
+                  error: error,
+                  needsSettings: active && state.needsSettings,
+                  onRegenerate: generate,
+                  onSettingsClosed: () => controller.setLanguage(state.language),
+                )
+              : _Start(
+                  icon: Icons.abc_rounded,
+                  title: hasJapanese ? '整理难点词汇和搭配' : '这条记录里没有日语对话',
+                  action: '开始整理',
+                  onStart: hasJapanese ? generate : null,
                 ),
         ),
       ],

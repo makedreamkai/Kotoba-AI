@@ -8,6 +8,10 @@ import '../../core/llm/prompts.dart';
 import '../../core/platform/background.dart';
 import '../../core/soniox/soniox_transcript.dart';
 import '../../core/theme.dart';
+import '../knowledge/knowledge_page.dart';
+import '../knowledge/speaker_sheet.dart';
+import '../cache/cache_page.dart';
+import '../media/media_page.dart';
 import '../minutes/record_page.dart';
 import '../practice/practice_page.dart';
 import '../records/records_page.dart';
@@ -110,17 +114,17 @@ class _Header extends StatelessWidget {
       ),
       const SizedBox(width: 8),
       GlassIconButton(
+        key: const Key('media_button'),
+        tooltip: '播客和视频',
+        icon: Icons.podcasts_rounded,
+        onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const MediaPage())),
+      ),
+      const SizedBox(width: 8),
+      GlassIconButton(
         key: const Key('history_button'),
         tooltip: '记录列表',
         icon: Icons.history_rounded,
         onPressed: () => _openRecords(context),
-      ),
-      const SizedBox(width: 8),
-      GlassIconButton(
-        key: const Key('settings_button'),
-        tooltip: '设置',
-        icon: Icons.settings_rounded,
-        onPressed: () => _openSettings(context),
       ),
     ],
   );
@@ -340,6 +344,13 @@ class _Options extends ConsumerWidget {
             ),
           ),
         ),
+        AppIconButton(
+          key: const Key('knowledge_button'),
+          tooltip: '知识库',
+          icon: Icons.menu_book_rounded,
+          onPressed: () =>
+              Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const KnowledgePage())),
+        ),
         AppIconButton(tooltip: '字号', icon: Icons.format_size_rounded, onPressed: controller.cycleFontSize),
         AppIconButton(
           key: const Key('translation_only_button'),
@@ -387,6 +398,11 @@ class _Options extends ConsumerWidget {
             ),
             item(Icons.copy_rounded, '复制聊天记录', () => _copyChat(context, state.sentences), enabled: hasChat),
             item(Icons.add_rounded, '开始新会议', controller.clear, enabled: resting),
+            item(
+              Icons.cleaning_services_rounded,
+              '清理缓存',
+              () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const CachePage())),
+            ),
             item(Icons.settings_rounded, '设置', () => _openSettings(context)),
           ],
         ),
@@ -547,6 +563,12 @@ class _Transcript extends ConsumerWidget {
                   translationOnly: state.translationOnly,
                   fontSize: fontSizes[state.fontIndex],
                   bottomInset: inset,
+                  onRename: (sentence) => renameSpeaker(
+                    context,
+                    ref,
+                    sentence,
+                    (name) => ref.read(liveProvider.notifier).renameSpeaker(sentence.speaker, name),
+                  ),
                 ),
         ),
       ],

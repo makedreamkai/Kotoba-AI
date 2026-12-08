@@ -137,7 +137,7 @@ class _VoiceClonePageState extends ConsumerState<VoiceClonePage> {
                 SizedBox(height: 10),
                 Text(
                   '朗读一段话（$minSampleSeconds～$maxSampleSeconds 秒），生成和你声音接近的音色。\n'
-                  '录音会上传到 Soniox 处理。请只录自己的声音。',
+                  '录音会上传到语音服务处理。请只录自己的声音。',
                   textAlign: TextAlign.center,
                   style: TextStyle(color: AppColors.hint, height: 1.7),
                 ),

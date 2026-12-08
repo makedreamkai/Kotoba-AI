@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/misc.dart';
@@ -7,6 +8,13 @@ import 'package:kotoba_ai/core/audio/audio_store.dart';
 import 'package:kotoba_ai/core/audio/mic.dart';
 import 'package:kotoba_ai/core/audio/player.dart';
 import 'package:kotoba_ai/core/audio/system_audio.dart';
+import 'package:kotoba_ai/core/knowledge/knowledge.dart';
+import 'package:kotoba_ai/core/media/bilibili.dart';
+import 'package:kotoba_ai/core/media/media_store.dart';
+import 'package:kotoba_ai/core/media/video.dart';
+import 'package:kotoba_ai/core/podcast/podcast.dart';
+import 'package:kotoba_ai/core/soniox/soniox_files.dart';
+import 'package:material_ui/material_ui.dart' show SizedBox, Widget;
 import 'package:kotoba_ai/core/llm/llm_client.dart';
 import 'package:kotoba_ai/core/platform/background.dart';
 import 'package:kotoba_ai/core/records/meeting_record.dart';
@@ -146,6 +154,110 @@ class MemoryRecordStore implements RecordStore {
 
   @override
   Future<void> delete(String id) async => saved.remove(id);
+}
+
+class MemoryKnowledgeStore implements KnowledgeStore {
+  var groups = const <KnowledgeGroup>[];
+
+  @override
+  Future<List<KnowledgeGroup>> load() async => groups;
+
+  @override
+  Future<void> save(List<KnowledgeGroup> value) async => groups = value;
+}
+
+class MemoryMediaStore implements MediaStore {
+  final deleted = <String>[];
+
+  @override
+  Future<File> file(String name) async => File('media/$name');
+
+  @override
+  Future<void> delete(String name) async {
+    deleted.add(name);
+    sizes.remove(name);
+  }
+
+  /// 假的本机文件和大小。
+  final sizes = <String, int>{};
+
+  @override
+  Future<Map<String, int>> list() async => Map.of(sizes);
+}
+
+class FakeYoutube implements VideoDownloader {
+  @override
+  Future<String> download(String url, File Function(String extension) target, void Function(double) onProgress) async {
+    target('mp4');
+    return '测试视频';
+  }
+}
+
+class FakePodcasts implements PodcastService {
+  final searched = <String>[];
+  final downloaded = <String>[];
+
+  @override
+  Future<List<Podcast>> search(String term) async {
+    searched.add(term);
+    return const [Podcast(name: '日本語の番組', author: '先生', feedUrl: 'https://example.com/feed')];
+  }
+
+  @override
+  Future<List<Episode>> episodes(String feedUrl) async => const [
+    Episode(
+      title: '第1回',
+      audioUrl: 'https://example.com/1.mp3',
+      info: '08 Dec 2026',
+      duration: Duration(minutes: 48),
+    ),
+  ];
+
+  @override
+  Future<void> download(String url, File target, void Function(double) onProgress) async => downloaded.add(url);
+}
+
+class FakeTranscriber implements Transcriber {
+  var tokens = <Map<String, dynamic>>[];
+  TranscribeException? error;
+
+  @override
+  Future<List<Map<String, dynamic>>> transcribe({
+    required String apiKey,
+    required String region,
+    required File file,
+    required String languageA,
+    required String languageB,
+    Map<String, dynamic>? context,
+  }) async {
+    if (error != null) throw error!;
+    return tokens;
+  }
+}
+
+class FakeVideo implements VideoPlayback {
+  final seeks = <Duration>[];
+
+  @override
+  final ValueNotifier<Duration> position = ValueNotifier(Duration.zero);
+
+  @override
+  final ValueNotifier<bool> playing = ValueNotifier(false);
+
+  @override
+  Future<void> open(File file) async {}
+
+  @override
+  Widget view() => const SizedBox(height: 100);
+
+  @override
+  Future<void> seek(Duration to) async => seeks.add(to);
+
+  @override
+  Future<void> toggle() async => playing.value = !playing.value;
+
+  @override
+  Future<void> dispose() async {}
 }
 
 class MemoryAudioStore implements AudioStore {
@@ -293,6 +405,14 @@ class Fakes {
   final player = FakePlayer();
   final speech = MemorySpeechStore();
   final voices = FakeVoices();
+  final knowledge = MemoryKnowledgeStore();
+  final media = MemoryMediaStore();
+  final transcriber = FakeTranscriber();
+  final video = FakeVideo();
+  final podcasts = FakePodcasts();
+
+  /// 最后一次连接带的知识库内容。
+  Map<String, dynamic>? context;
 
   /// 连接关闭后需要一个新的假连接。
   void newSession() => session = FakeSession()..dropOnFinish = dropNewSessions;
@@ -303,6 +423,13 @@ class Fakes {
     llmClientProvider.overrideWithValue(llm),
     recordStoreProvider.overrideWithValue(records),
     audioStoreProvider.overrideWithValue(audio),
+    knowledgeStoreProvider.overrideWithValue(knowledge),
+    mediaStoreProvider.overrideWithValue(media),
+    videoDownloaderProvider.overrideWithValue(FakeYoutube()),
+    bilibiliDownloaderProvider.overrideWithValue(FakeYoutube()),
+    transcriberProvider.overrideWithValue(transcriber),
+    podcastServiceProvider.overrideWithValue(podcasts),
+    videoPlaybackProvider.overrideWithValue(() => video),
     playerProvider.overrideWithValue(player),
     speechStoreProvider.overrideWithValue(speech),
     voiceServiceProvider.overrideWithValue(voices),
@@ -320,7 +447,9 @@ class Fakes {
       required region,
       required languageA,
       required languageB,
+      context,
     }) async {
+      this.context = context;
       if (connectError != null) throw connectError!;
       // 用过的连接不能再用
       if (session.closed || session.incoming.hasListener || session.incoming.isClosed) newSession();

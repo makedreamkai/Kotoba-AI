@@ -10,6 +10,7 @@ import '../../core/audio/audio_store.dart';
 import '../../core/audio/mic.dart';
 import '../../core/audio/player.dart';
 import '../../core/audio/system_audio.dart';
+import '../../core/knowledge/knowledge.dart';
 import '../../core/llm/llm_client.dart';
 import '../../core/llm/prompts.dart';
 import '../../core/platform/background.dart';
@@ -230,6 +231,9 @@ class LiveController extends Notifier<LiveState> {
   /// 这场会议的声音保存出过错。后面的内容不再写，免得时间对不上。
   var _audioBroken = false;
 
+  /// 这场会议里用户起的发言人名字。
+  final _names = <String, String>{};
+
   /// 上次发给悬浮窗的字幕。
   List<Caption> _captions = const [];
 
@@ -302,7 +306,7 @@ class LiveController extends Notifier<LiveState> {
     try {
       _settings = await ref.read(settingsStoreProvider).load();
       if (_settings.apiKey.isEmpty) {
-        state = state.copyWith(status: before, needsKey: true, error: () => '还没有填写 Soniox Key');
+        state = state.copyWith(status: before, needsKey: true, error: () => '还没有填写语音服务 Key');
         return;
       }
       final useSystem = state.system;
@@ -321,6 +325,7 @@ class LiveController extends Notifier<LiveState> {
         _discardEmptyAudio();
         _audioBytes = 0;
         _audioBroken = false;
+        _names.clear();
         state = state.copyWith(
           sentences: const [],
           current: () => null,
@@ -355,11 +360,39 @@ class LiveController extends Notifier<LiveState> {
     }
   }
 
-  Future<SpeechSession> _connect() => ref.read(sessionConnectorProvider)(
-    apiKey: _settings.apiKey,
-    region: _settings.region,
-    languageA: state.languageA,
-    languageB: state.languageB,
+  Future<SpeechSession> _connect() async {
+    // 每次连接都重新读，暂停后改了勾选、继续时就生效
+    final groups = await loadKnowledge(ref.read(knowledgeStoreProvider));
+    return ref.read(sessionConnectorProvider)(
+      apiKey: _settings.apiKey,
+      region: _settings.region,
+      languageA: state.languageA,
+      languageB: state.languageB,
+      context: sonioxContext(groups),
+    );
+  }
+
+  Sentence _named(Sentence sentence) {
+    final name = _names[sentence.speaker];
+    return name == null ? sentence : sentence.withName(name);
+  }
+
+  /// 给发言人起名字，整场同步。
+  void renameSpeaker(String speaker, String name) {
+    _names[speaker] = name;
+    state = state.copyWith(
+      sentences: [for (final s in state.sentences) s.speaker == speaker ? s.withName(name) : s],
+      current: () => state.current == null ? null : _named(state.current!),
+      held: () => state.held == null ? null : _named(state.held!),
+    );
+    _persist();
+  }
+
+  /// 改名会换掉句子对象，所以不能只按对象本身查找。
+  int _indexOf(Sentence sentence) => state.sentences.indexWhere(
+    (s) =>
+        identical(s, sentence) ||
+        (s.speaker == sentence.speaker && s.at == sentence.at && s.original == sentence.original),
   );
 
   /// 接上一个新连接，并把缓存的声音补发过去。
@@ -521,7 +554,7 @@ class LiveController extends Notifier<LiveState> {
         _completeFinished();
       }
     } on SonioxException catch (e) {
-      e.retryable ? _lost() : _fail('Soniox 返回错误：${e.message}');
+      e.retryable ? _lost() : _fail('语音服务返回错误：${e.message}');
     }
   }
 
@@ -572,9 +605,9 @@ class LiveController extends Notifier<LiveState> {
 
   void _commit(List<Sentence> done) {
     state = state.copyWith(
-      sentences: [...state.sentences, ...done],
-      current: () => _transcript.current,
-      held: () => _transcript.held,
+      sentences: [...state.sentences, ...done.map(_named)],
+      current: () => _transcript.current == null ? null : _named(_transcript.current!),
+      held: () => _transcript.held == null ? null : _named(_transcript.held!),
     );
     if (done.isNotEmpty) _persist();
     for (final sentence in done) {
@@ -626,10 +659,10 @@ class LiveController extends Notifier<LiveState> {
         state = state.copyWith(notice: () => '翻译校对未生效：还没有填写大模型接口');
         return sentence;
       }
-      final index = state.sentences.indexOf(sentence);
+      final index = _indexOf(sentence);
       if (index < 0) return null;
       final request = correctionRequest(
-        settings,
+        withKnowledge(settings, await loadKnowledge(ref.read(knowledgeStoreProvider))),
         sentence: sentence,
         context: state.sentences.sublist(index > 5 ? index - 5 : 0, index),
         targetLanguage: _target(sentence, languageA, languageB),
@@ -683,9 +716,9 @@ class LiveController extends Notifier<LiveState> {
   /// 用 [next] 换掉列表里的 [sentence] 并保存。找不到时返回 false。
   bool _replace(Sentence sentence, Sentence next) {
     final sentences = [...state.sentences];
-    final at = sentences.indexOf(sentence);
+    final at = _indexOf(sentence);
     if (at < 0) return false;
-    sentences[at] = next;
+    sentences[at] = next.withName(sentences[at].name);
     state = state.copyWith(sentences: sentences, notice: () => null);
     _persist();
     return true;
@@ -771,6 +804,7 @@ class LiveController extends Notifier<LiveState> {
   void clear() {
     if (!state.resting) return;
     _audioBytes = 0;
+    _names.clear();
     state = state.copyWith(
       status: LiveStatus.idle,
       sentences: const [],

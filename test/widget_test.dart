@@ -112,7 +112,7 @@ void main() {
     expect(find.byTooltip('复制纪要'), findsOneWidget);
   });
 
-  testWidgets('原文页显示发言人和时间，可以导出和复制', (tester) async {
+  testWidgets('原文页显示发言人和时间，可以导出和逐句复制', (tester) async {
     final copied = <String>[];
     tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
       if (call.method == 'Clipboard.setData') copied.add((call.arguments as Map)['text'] as String);
@@ -143,9 +143,9 @@ void main() {
     expect(pdfName, allOf(startsWith('聊天记录-'), endsWith('.pdf')));
     expect(pdf, allOf(startsWith('PDF:'), contains('来週リリースします')));
 
-    await tester.tap(find.byTooltip('复制聊天记录'));
+    await tester.tap(find.byTooltip('复制原文'));
     await tester.pump();
-    expect(copied.single, contains('来週リリースします'));
+    expect(copied.single, '来週リリースします');
 
     // 关掉记录页回到同传界面
     await tester.tap(find.byTooltip('关闭'));
@@ -352,7 +352,9 @@ void main() {
     final fakes = Fakes();
     await pumpApp(tester, fakes);
 
-    await tester.tap(find.byKey(const Key('settings_button')));
+    await tester.tap(find.byTooltip('更多'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('设置'));
     await tester.pumpAndSettle();
     Future<void> fill(String key, String text) async {
       await tester.ensureVisible(find.byKey(Key(key)));

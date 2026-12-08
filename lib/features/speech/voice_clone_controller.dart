@@ -147,7 +147,7 @@ class VoiceCloneController extends Notifier<VoiceCloneState> {
     try {
       _settings = await ref.read(settingsStoreProvider).load();
       final key = _settings.apiKey, region = _settings.region;
-      if (key.isEmpty) throw const VoiceException('还没有填写 Soniox Key');
+      if (key.isEmpty) throw const VoiceException('还没有填写语音服务 Key');
       final id = await _voices.create(
         apiKey: key,
         region: region,

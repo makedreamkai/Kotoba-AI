@@ -45,6 +45,9 @@ dependencies:
   shadcn_flutter: ^0.0.55
   shadcn_flutter_material: ^0.0.54
   audioplayers: ^6.8.1
+  youtube_explode_dart: ^3.1.0
+  video_player: ^2.14.1
+  xml: ^7.0.1
 
 dev_dependencies:
   flutter_test:
@@ -103,3 +106,7 @@ flutter:
   #
   # For details regarding fonts from package dependencies,
   # see https://flutter.dev/to/font-from-package
+
+dependency_overrides:
+  # youtube_explode_dart 声明的是 xml 6，pdf 要 7；它只在读官方字幕时用 xml
+  xml: ^7.0.1

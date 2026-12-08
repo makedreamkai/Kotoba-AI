@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/soniox/soniox_transcript.dart';
@@ -149,7 +151,10 @@ class _NotesState extends State<_Notes> {
   }
 }
 
-/// 逐句显示原文和译文，新内容出现时自动滚到底部（用户往上翻时不打扰）。
+/// 往上翻之后多久不操作就回到最新内容。
+const _resumeAfter = Duration(seconds: 8);
+
+/// 逐句显示原文和译文，新内容出现时自动滚到底部；往上翻时先不打扰，停手一阵后再跟上。
 class TranscriptView extends StatefulWidget {
   const TranscriptView({
     super.key,
@@ -161,7 +166,15 @@ class TranscriptView extends StatefulWidget {
     this.bottomInset = 0,
     this.onPlay,
     this.playing,
+    this.onCopy,
+    this.onRename,
   });
+
+  /// 非空时每句原文旁边有复制按钮。
+  final ValueChanged<String>? onCopy;
+
+  /// 非空时点发言人可以改名。
+  final ValueChanged<Sentence>? onRename;
 
   final List<Sentence> sentences;
   final Sentence? held;
@@ -185,18 +198,60 @@ class TranscriptView extends StatefulWidget {
 class _TranscriptViewState extends State<TranscriptView> {
   final _scroll = ScrollController();
 
+  /// 手指按着列表。
+  var _touching = false;
+
+  /// 用户正在翻看（按着或惯性滑动中），这时跳到底部会打断手势。
+  bool get _busy => _touching || (_scroll.hasClients && _scroll.position.isScrollingNotifier.value);
+
+  /// 手指离开后开始计时。
+  Timer? _resume;
+
+  /// 往上翻期间来过新内容。
+  var _missed = false;
+
   @override
   void didUpdateWidget(TranscriptView oldWidget) {
     super.didUpdateWidget(oldWidget);
+    // 只算新说的话；改发言人名字之类不算
+    final changed =
+        oldWidget.sentences.length != widget.sentences.length ||
+        !identical(oldWidget.current, widget.current) ||
+        !identical(oldWidget.held, widget.held);
     final atBottom = !_scroll.hasClients || _scroll.position.extentAfter < 80;
-    if (!atBottom) return;
+    if (atBottom) {
+      _missed = false;
+      if (!_busy) _toBottom();
+    } else if (changed) {
+      // 停手够久了就直接跟上，否则等计时结束
+      if (!_busy && _resume?.isActive != true) {
+        _toBottom();
+      } else {
+        _missed = true;
+      }
+    }
+  }
+
+  void _toBottom() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (_scroll.hasClients) _scroll.jumpTo(_scroll.position.maxScrollExtent);
+      if (_scroll.hasClients && !_busy) _scroll.jumpTo(_scroll.position.maxScrollExtent);
+    });
+    WidgetsBinding.instance.scheduleFrame();
+  }
+
+  void _released() {
+    _touching = false;
+    _resume?.cancel();
+    _resume = Timer(_resumeAfter, () {
+      if (!_missed || _busy) return;
+      _missed = false;
+      _toBottom();
     });
   }
 
   @override
   void dispose() {
+    _resume?.cancel();
     _scroll.dispose();
     super.dispose();
   }
@@ -206,12 +261,20 @@ class _TranscriptViewState extends State<TranscriptView> {
     // 还没定稿的句子半透明显示
     final pending = [?widget.held, ?widget.current];
     final count = widget.sentences.length;
-    return ListView.separated(
-      controller: _scroll,
-      padding: EdgeInsets.fromLTRB(20, 18, 20, 18 + widget.bottomInset),
-      itemCount: count + pending.length,
-      separatorBuilder: (_, _) => const SizedBox(height: 18),
-      itemBuilder: (_, i) => i < count ? _playable(i) : _item(pending[i - count], pending: true),
+    return Listener(
+      onPointerDown: (_) {
+        _touching = true;
+        _resume?.cancel();
+      },
+      onPointerUp: (_) => _released(),
+      onPointerCancel: (_) => _released(),
+      child: ListView.separated(
+        controller: _scroll,
+        padding: EdgeInsets.fromLTRB(20, 18, 20, 18 + widget.bottomInset),
+        itemCount: count + pending.length,
+        separatorBuilder: (_, _) => const SizedBox(height: 18),
+        itemBuilder: (_, i) => i < count ? _playable(i) : _item(pending[i - count], pending: true),
+      ),
     );
   }
 
@@ -246,6 +309,25 @@ class _TranscriptViewState extends State<TranscriptView> {
     );
   }
 
+  Widget _withCopy(String original, Widget text) {
+    final onCopy = widget.onCopy;
+    if (onCopy == null) return text;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(child: text),
+        IconButton(
+          tooltip: '复制原文',
+          visualDensity: VisualDensity.compact,
+          padding: EdgeInsets.zero,
+          constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+          onPressed: () => onCopy(original),
+          icon: const Icon(Icons.copy_rounded, size: 17, color: AppColors.hint),
+        ),
+      ],
+    );
+  }
+
   Widget _item(Sentence sentence, {required bool pending}) {
     final hasTranslation = sentence.translation.isNotEmpty;
     // 仅看译文时，还没有译文的句子仍显示原文
@@ -265,12 +347,15 @@ class _TranscriptViewState extends State<TranscriptView> {
                     const SizedBox(width: 10),
                   ],
                   if (sentence.speaker.isNotEmpty)
-                    Text(
-                      sentence.speakerLabel,
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w700,
-                        color: _speakerColor(sentence.speaker),
+                    InkWell(
+                      onTap: widget.onRename == null ? null : () => widget.onRename!(sentence),
+                      child: Text(
+                        sentence.speakerLabel,
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                          color: _speakerColor(sentence.speaker),
+                        ),
                       ),
                     ),
                   // 旧记录没有时间，显示在录音里的位置
@@ -282,12 +367,15 @@ class _TranscriptViewState extends State<TranscriptView> {
               ),
             ),
           if (showOriginal)
-            _highlighted(
+            _withCopy(
               sentence.original,
-              sentence.notes,
-              // 按语言选字形，避免中日汉字混用字体
-              locale: sentence.language.isEmpty ? null : Locale(sentence.language),
-              style: TextStyle(fontSize: widget.fontSize - 3, color: AppColors.original, height: 1.45),
+              _highlighted(
+                sentence.original,
+                sentence.notes,
+                // 按语言选字形，避免中日汉字混用字体
+                locale: sentence.language.isEmpty ? null : Locale(sentence.language),
+                style: TextStyle(fontSize: widget.fontSize - 3, color: AppColors.original, height: 1.45),
+              ),
             ),
           if (showOriginal && hasTranslation) const SizedBox(height: 4),
           if (hasTranslation)

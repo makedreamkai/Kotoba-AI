@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/audio/audio_store.dart';
+import '../../core/media/media_store.dart';
 import '../../core/records/meeting_record.dart';
 import '../../core/soniox/soniox_transcript.dart';
 
@@ -9,10 +10,14 @@ class RecordsController extends Notifier<List<MeetingRecord>> {
   late RecordStore _store;
   Future<void> _writes = Future.value();
 
+  /// 磁盘上的记录读完时完成。
+  late Future<void> loaded;
+
   @override
   List<MeetingRecord> build() {
     _store = ref.watch(recordStoreProvider);
-    _load().ignore();
+    loaded = _load();
+    loaded.ignore();
     return const [];
   }
 
@@ -50,6 +55,14 @@ class RecordsController extends Notifier<List<MeetingRecord>> {
     return _put(record);
   }
 
+  Future<void> add(MeetingRecord record) => _put(record);
+
+  Future<void> saveSentences(String id, List<Sentence> sentences) {
+    final record = _find(id);
+    if (record == null) return Future.value();
+    return _put(record.copyWith(sentences: sentences));
+  }
+
   Future<void> saveMinutes(String id, String minutes, String language) {
     final record = _find(id);
     if (record == null) return Future.value();
@@ -62,18 +75,49 @@ class RecordsController extends Notifier<List<MeetingRecord>> {
     return _put(record.copyWith(phrases: phrases));
   }
 
+  Future<void> saveVocabulary(String id, String vocabulary) {
+    final record = _find(id);
+    if (record == null) return Future.value();
+    return _put(record.copyWith(vocabulary: vocabulary));
+  }
+
+  /// 把这条记录里编号为 [speaker] 的发言人改名。
+  Future<void> renameSpeaker(String id, String speaker, String name) {
+    final record = _find(id);
+    if (record == null) return Future.value();
+    final sentences = [for (final s in record.sentences) s.speaker == speaker ? s.withName(name) : s];
+    return _put(record.copyWith(sentences: sentences));
+  }
+
   Future<void> saveReview(String id, String review) {
     final record = _find(id);
     if (record == null) return Future.value();
     return _put(record.copyWith(review: review));
   }
 
+  Future<void> setMedia(String id, String media) {
+    final record = _find(id);
+    if (record == null) return Future.value();
+    return _put(record.copyWith(media: media));
+  }
+
+  /// 只删下载的音视频，记录和字幕保留。
+  Future<void> removeMedia(String id) async {
+    final record = _find(id);
+    if (record == null || record.media.isEmpty) return;
+    await ref.read(mediaStoreProvider).delete(record.media);
+    await _put(record.copyWith(media: ''));
+  }
+
   Future<void> delete(String id) {
+    final media = _find(id)?.media ?? '';
+    final videos = ref.read(mediaStoreProvider);
     state = [...state.where((r) => r.id != id)];
     final audio = ref.read(audioStoreProvider);
     return _enqueue(() async {
       await _store.delete(id);
       await audio.delete(id);
+      if (media.isNotEmpty) await videos.delete(media);
     });
   }
 

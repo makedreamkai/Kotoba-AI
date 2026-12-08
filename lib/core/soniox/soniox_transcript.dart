@@ -1,3 +1,5 @@
+import '../japanese/words.dart';
+
 /// 句子里值得注意的口语说法或语法点。
 class SentenceNote {
   const SentenceNote({required this.kind, required this.text, required this.explanation});
@@ -22,7 +24,19 @@ class Sentence {
     this.end,
     this.at,
     this.notes = const [],
+    this.name = '',
+    this.words = const [],
+    this.marks = const [],
   });
+
+  /// 日语原文的分词、读音和词性。
+  final List<Word> words;
+
+  /// (原文里的字符位置, 这个位置开始说的毫秒数)。
+  final List<(int, int)> marks;
+
+  /// 用户给发言人起的名字，空时按编号显示。
+  final String name;
 
   /// 原文语言代码，可能为空。
   final String language;
@@ -49,18 +63,34 @@ class Sentence {
 
   final List<SentenceNote> notes;
 
-  Sentence withNotes(List<SentenceNote> notes) => Sentence(
+  Sentence copyWith({
+    String? original,
+    String? translation,
+    bool? corrected,
+    String? recognized,
+    List<SentenceNote>? notes,
+    String? name,
+    List<Word>? words,
+    List<(int, int)>? marks,
+  }) => Sentence(
     language: language,
-    original: original,
-    translation: translation,
-    corrected: corrected,
-    recognized: recognized,
+    original: original ?? this.original,
+    translation: translation ?? this.translation,
+    corrected: corrected ?? this.corrected,
+    recognized: recognized ?? this.recognized,
     speaker: speaker,
     start: start,
     end: end,
     at: at,
-    notes: notes,
+    notes: notes ?? this.notes,
+    name: name ?? this.name,
+    words: words ?? this.words,
+    marks: marks ?? this.marks,
   );
+
+  Sentence withNotes(List<SentenceNote> notes) => copyWith(notes: notes);
+
+  Sentence withName(String name) => copyWith(name: name);
 
   String get clockLabel {
     final time = at;
@@ -69,7 +99,11 @@ class Sentence {
     return '${two(time.hour)}:${two(time.minute)}:${two(time.second)}';
   }
 
-  String get speakerLabel => speaker.isEmpty ? '' : '发言人 $speaker';
+  String get speakerLabel => name.isNotEmpty
+      ? name
+      : speaker.isEmpty
+      ? ''
+      : '发言人 $speaker';
 
   String get timeLabel {
     final time = start;
@@ -78,19 +112,18 @@ class Sentence {
     return '${two(time.inMinutes)}:${two(time.inSeconds % 60)}';
   }
 
-  /// 校对后的版本。
-  Sentence withCorrection({required String original, required String translation}) => Sentence(
-    language: language,
-    original: original,
-    translation: translation,
-    corrected: true,
-    recognized: original == this.original ? recognized : this.original,
-    speaker: speaker,
-    start: start,
-    end: end,
-    at: at,
-    notes: notes,
-  );
+  /// 校对后的版本。原文变了，按原文做的分词和时间对应就作废了。
+  Sentence withCorrection({required String original, required String translation}) {
+    final same = original == this.original;
+    return copyWith(
+      original: original,
+      translation: translation,
+      corrected: true,
+      recognized: same ? recognized : this.original,
+      words: same ? null : const [],
+      marks: same ? null : const [],
+    );
+  }
 }
 
 class SonioxException implements Exception {
@@ -113,6 +146,7 @@ class _Segment {
   String translation = '';
   int? startMs;
   int? endMs;
+  final marks = <(int, int)>[];
 
   /// 没有时间戳时用收到第一个字的时间。
   DateTime? firstSeen;
@@ -128,7 +162,19 @@ class _Segment {
 
 /// 把 Soniox 返回的 token 拼成一句句的原文和译文，换发言人时另起一句。
 class SonioxTranscript {
-  SonioxTranscript({this.offset = Duration.zero, this.clock, this.speakerBase = 0});
+  SonioxTranscript({
+    this.offset = Duration.zero,
+    this.clock,
+    this.speakerBase = 0,
+    this.splitAt,
+    this.timed = true,
+  });
+
+  /// 超过多少字就在句末切开；null 时按语言取默认值。
+  final int? splitAt;
+
+  /// false 时不记钟点（导入的视频只有播放位置）。
+  final bool timed;
 
   /// 本次连接开始前已经录了多久。
   final Duration offset;
@@ -177,7 +223,12 @@ class SonioxTranscript {
       speaker: number == null ? or(segment.speaker, pending?.speaker) : '${number + speakerBase}',
       start: time == null ? null : offset + time,
       end: endMs == null ? null : offset + Duration(milliseconds: endMs),
-      at: time == null || clock == null ? segment.firstSeen ?? pending?.firstSeen : clock!.add(time),
+      at: !timed
+          ? null
+          : time == null || clock == null
+          ? segment.firstSeen ?? pending?.firstSeen
+          : clock!.add(time),
+      marks: List.of(segment.marks),
       original: original,
       translation: translation,
     );
@@ -221,11 +272,29 @@ class SonioxTranscript {
           _held = _active;
           _active = _Segment();
         }
+        if (_overlong(token)) {
+          _releaseHeld(done);
+          done.add(_sentence(_active)!);
+          _active = _Segment();
+        }
         _active.describe(token);
+        final startMs = (token['start_ms'] as num?)?.toInt();
+        if (startMs != null) _active.marks.add((_active.original.length, offset.inMilliseconds + startMs));
         _active.original += text;
       }
     }
     return done;
+  }
+
+  static final _sentenceEnd = RegExp(r'[。！？.!?]$');
+
+  /// 说话没有停顿时一句会越拉越长。超过长度后，等原文和译文都停在句末再切开，免得译文错位。
+  bool _overlong(Map<String, dynamic> token) {
+    final original = _active.original.trimRight();
+    final limit = splitAt ?? (const {'ja', 'zh', 'ko', 'th'}.contains(_active.language) ? 60 : 160);
+    if (original.length < limit || !_sentenceEnd.hasMatch(original)) return false;
+    // 不在互译语言里的话没有译文
+    return token['translation_status'] == 'none' || _sentenceEnd.hasMatch(_active.translation.trimRight());
   }
 
   /// 官方没有保证译文带发言人，所以再用源语言辅助判断归属。

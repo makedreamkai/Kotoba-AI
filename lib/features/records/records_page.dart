@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/records/meeting_record.dart';
 import '../../core/theme.dart';
+import '../media/media_page.dart';
 import '../live/live_controller.dart';
 import '../minutes/record_page.dart';
 import 'records_controller.dart';
@@ -54,6 +55,17 @@ class RecordsPage extends ConsumerWidget {
         backgroundColor: Colors.transparent,
         appBar: AppBar(
           title: const Text('记录列表', style: TextStyle(fontWeight: FontWeight.w800)),
+          actions: [
+            Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: AppIconButton(
+                tooltip: '播客和视频',
+                icon: Icons.podcasts_rounded,
+                onPressed: () =>
+                    Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const MediaPage())),
+              ),
+            ),
+          ],
         ),
         body: records.isEmpty
             ? const Center(

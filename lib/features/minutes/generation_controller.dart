@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart' show protected;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/knowledge/knowledge.dart';
 import '../../core/llm/llm_client.dart';
 import '../../core/settings/settings_store.dart';
 import '../../core/soniox/soniox_transcript.dart';
@@ -101,11 +102,14 @@ abstract class GenerationController extends Notifier<GenerationState> {
       return;
     }
 
+    final groups = await loadKnowledge(ref.read(knowledgeStoreProvider));
+    if (run != _run) return;
+
     final done = _done = Completer<void>();
     var reply = '';
     _subscription = ref
         .read(llmClientProvider)
-        .stream(settings, build(settings, lang))
+        .stream(settings, build(withKnowledge(settings, groups), lang))
         .listen(
           (chunk) {
             reply += chunk;

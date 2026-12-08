@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path_provider/path_provider.dart';
 
+import '../japanese/words.dart';
 import '../soniox/soniox_transcript.dart';
 
 /// 一场会议的记录：转写内容、纪要和实用日语。
@@ -19,7 +20,25 @@ class MeetingRecord {
     this.practice = false,
     this.review = '',
     this.system = false,
+    this.vocabulary = '',
+    this.name = '',
+    this.source = '',
+    this.media = '',
   });
+
+  /// 导入视频的标题。
+  final String name;
+
+  /// 导入来源，同一个视频或节目再点时认出来。
+
+  final String source;
+
+
+  /// 导入视频在本机的文件名。
+  final String media;
+
+  /// 难点词汇和搭配。
+  final String vocabulary;
 
   final String id;
   final DateTime startedAt;
@@ -40,6 +59,7 @@ class MeetingRecord {
 
   /// 用第一句话当标题。
   String get title {
+    if (name.isNotEmpty) return name;
     if (sentences.isEmpty) return '空白记录';
     final first = sentences.first;
     final text = first.translation.isNotEmpty ? first.translation : first.original;
@@ -55,6 +75,8 @@ class MeetingRecord {
     String? minutesLanguage,
     String? phrases,
     String? review,
+    String? vocabulary,
+    String? media,
   }) => MeetingRecord(
     id: id,
     startedAt: startedAt,
@@ -66,6 +88,10 @@ class MeetingRecord {
     practice: practice,
     review: review ?? this.review,
     system: system,
+    vocabulary: vocabulary ?? this.vocabulary,
+    name: name,
+    media: media ?? this.media,
+    source: source,
   );
 
   Map<String, dynamic> toJson() => {
@@ -81,6 +107,9 @@ class MeetingRecord {
           'corrected': s.corrected,
           'recognized': s.recognized,
           'speaker': s.speaker,
+          if (s.name.isNotEmpty) 'name': s.name,
+          if (s.words.isNotEmpty) 'words': [for (final w in s.words) [w.text, w.reading, w.pos]],
+          if (s.marks.isNotEmpty) 'marks': [for (final (at, ms) in s.marks) [at, ms]],
           'startMs': s.start?.inMilliseconds,
           'endMs': s.end?.inMilliseconds,
           'at': s.at?.toIso8601String(),
@@ -96,6 +125,10 @@ class MeetingRecord {
     'practice': practice,
     'review': review,
     'system': system,
+    'vocabulary': vocabulary,
+    'name': name,
+    'media': media,
+    'source': source,
   };
 
   factory MeetingRecord.fromJson(Map<String, dynamic> json) => MeetingRecord(
@@ -111,6 +144,12 @@ class MeetingRecord {
           corrected: s['corrected'] as bool? ?? false,
           recognized: s['recognized'] as String? ?? '',
           speaker: s['speaker'] as String? ?? '',
+          name: s['name'] as String? ?? '',
+          words: [
+            for (final w in (s['words'] as List? ?? const []).cast<List>())
+              Word(w[0] as String, w[1] as String, w[2] as String),
+          ],
+          marks: [for (final m in (s['marks'] as List? ?? const []).cast<List>()) (m[0] as int, m[1] as int)],
           start: s['startMs'] == null ? null : Duration(milliseconds: s['startMs'] as int),
           end: s['endMs'] == null ? null : Duration(milliseconds: s['endMs'] as int),
           at: s['at'] == null ? null : DateTime.parse(s['at'] as String),
@@ -130,6 +169,10 @@ class MeetingRecord {
     practice: json['practice'] as bool? ?? false,
     review: json['review'] as String? ?? '',
     system: json['system'] as bool? ?? false,
+    vocabulary: json['vocabulary'] as String? ?? '',
+    name: json['name'] as String? ?? '',
+    media: json['media'] as String? ?? '',
+    source: json['source'] as String? ?? '',
   );
 }
 
